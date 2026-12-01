@@ -1103,7 +1103,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-01 · 5';
+const VERSION='2026-12-01 · 6';
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
   const w=e.target.closest('.way');if(!w||w.dataset.way===playWay)return;playWay=w.dataset.way;store.set('cs-way',playWay);m.querySelectorAll('.way').forEach(x=>x.classList.toggle('on',x===w));
