@@ -347,6 +347,20 @@ body{margin:0;font-size:14px}
 .addrow .thumb{display:block;width:calc(34px*var(--ts));height:calc(34px*var(--ts));border-radius:6px;background-size:cover;background-position:center}
 .addrow .ra i{opacity:1!important;visibility:visible!important}
 .addrow .ra i.done{color:var(--ink);background:var(--veil-strong)}
+
+.fsp .fclose{display:none}
+.fdisc{cursor:pointer}
+.ly{cursor:pointer;filter:none;color:rgba(255,255,255,.32)}
+.ly:not(.cur):not(.past){filter:blur(1.2px)}
+.ly .w{--p:0%;display:inline-block;color:transparent;background:linear-gradient(90deg,#fff calc(var(--p) - 6%),rgba(255,255,255,.32) calc(var(--p) + 6%));-webkit-background-clip:text;background-clip:text;transition:transform .35s cubic-bezier(.2,.8,.2,1),text-shadow .35s;transform-origin:50% 80%}
+.ly .w.sing{transform:translateY(-2px) scale(1.06);text-shadow:0 0 22px rgba(255,255,255,.25)}
+.ly.past .w{background:none;color:rgba(255,255,255,.5);transform:none}
+.ly:not(.cur):not(.past) .w{background:none;color:rgba(255,255,255,.32)}
+.ly.opp{text-align:right;transform-origin:right center}
+.ly:hover{color:rgba(255,255,255,.6)}
+.lyr.static{overflow-y:auto;scrollbar-width:none}.lyr.static::-webkit-scrollbar{display:none}
+.lyr.static .lyr-in{padding-top:14vh;padding-bottom:20vh}.lyr.static .ly{cursor:default;font-size:clamp(20px,2.2vw,32px)}
+.lyr-msg .ly{color:rgba(255,255,255,.45);font-size:clamp(20px,2vw,28px);cursor:default}
 </style>
 </head>
 <body>
