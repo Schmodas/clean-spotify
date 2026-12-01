@@ -250,8 +250,23 @@ function setBg(it){clearTimeout(bgTimer);bgTimer=setTimeout(()=>{analyze(it).the
   const l=it.lum==null?.3:it.lum;app.style.setProperty('--sh1',Math.max(.12,Math.min(.55,.12+(l-.42)*1.1)).toFixed(3));app.style.setProperty('--sh2',Math.max(.6,Math.min(.78,.6+(l-.42)*.45)).toFixed(3))})},150)}
 /* Farbe der Fensterleiste (Schließen/Minimieren) an den Hintergrund anpassen */
 const themeMeta=document.querySelector('meta[name="theme-color"]');
-function setTheme(it){if(!themeMeta)return;const c=(it.colors||PAL[0])[1],m=/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c);if(!m)return;
-  const k=.42+Math.max(0,.3-(it.lum||.3))*.6;const v=[m[1],m[2],m[3]].map(h=>Math.round(parseInt(h,16)*k+12*(1-k)));themeMeta.content='#'+v.map(x=>x.toString(16).padStart(2,'0')).join('')}
+let themeSeq=0;
+function setTheme(it){if(!themeMeta)return;const my=++themeSeq;
+  const fallback=()=>{const c=(it.colors||PAL[0])[0];if(my===themeSeq&&c)themeMeta.content=c};
+  if(!it.cover){fallback();return}
+  loadImg(it.cover).then(img=>{if(my!==themeSeq)return;
+    /* Hintergrund klein nachrechnen (gleiche Größe, Unschärfe, Abdunklung wie im CSS) und die Farbe oben rechts ablesen */
+    const W=app.clientWidth,H=app.clientHeight,k=200/W,w=200,h=Math.max(1,Math.round(H*k));
+    const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
+    g.fillStyle='#0c0b11';g.fillRect(0,0,w,h);
+    const bw=1.3*w*1.1,bh=1.3*h*1.1,bx=(w-bw)/2,by=(h-bh)/2,sc=Math.max(bw/img.width,bh/img.height),iw=img.width*sc,ih=img.height*sc;
+    g.save();g.beginPath();g.rect(0,0,w,h);g.clip();g.filter=`blur(${(80*1.1*k).toFixed(2)}px) saturate(1.5)`;g.globalAlpha=.95;g.drawImage(img,bx+(bw-iw)/2,by+(bh-ih)/2,iw,ih);g.restore();
+    const px=g.getImageData(Math.round(w-75*k),Math.round(16*k),1,1).data;
+    const l=it.lum==null?.3:it.lum,s1=Math.max(.12,Math.min(.55,.12+(l-.42)*1.1)),s2=Math.max(.6,Math.min(.78,.6+(l-.42)*.45));
+    const dx=(1-75/W-.75)/1.3,dy=(16/H-.5),t=Math.min(1,Math.hypot(dx,dy)),a=s1+(s2-s1)*t;
+    const gl=/^#([0-9a-f]{6})$/i.exec((it.colors||PAL[0])[2]),gc=gl?[0,2,4].map(o=>parseInt(gl[1].substr(o,2),16)):[0,0,0],gm=gl?.22:0;
+    const out=[0,1,2].map(q=>{let v=px[q]*(1-a)+[8,7,12][q]*a;v=v*(1-gm)+gc[q]*gm;return Math.max(0,Math.min(255,Math.round(v)))});
+    themeMeta.content='#'+out.map(x=>x.toString(16).padStart(2,'0')).join('')}).catch(fallback)}
 function buildRight(items,spinIn){els2.forEach(e=>e.remove());list2=items;els2=items.map((it,j)=>mkCv(it,()=>pick(j)));target2=0;pos2=spinIn?-3:0;focus2=-1}
 function clamp2(v){return Math.max(0,Math.min(list2.length-1,v))}
 function ease(p){return p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2}
