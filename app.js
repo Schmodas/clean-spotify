@@ -1137,15 +1137,31 @@ function bindCreate(it){const f=$('cfile');if(f)pickImage(f,c=>{newCover=c;const
       LIB.playlists.unshift(p);toast(`„${name}“ liegt jetzt in deiner Bibliothek`);close()}
     catch(e){mk.disabled=false;fail(e)}})}
 let delArm=false;
+/* Bestätigungsfenster */
+function confirmBox(title,text,okLabel,onOk){const w=document.createElement('div');w.className='modal';
+  w.innerHTML=`<div class="mbox cbox" role="dialog" aria-label="${esc(title)}"><div class="mhead"><h3>${esc(title)}</h3></div><p class="ctext">${esc(text)}</p><div class="cacts"><button class="btn ghost" data-c="no">Abbrechen</button><button class="btn danger" data-c="ok">${esc(okLabel)}</button></div></div>`;
+  app.appendChild(w);const done=()=>{w.remove();document.removeEventListener('keydown',kd,true)};
+  const kd=e=>{if(e.key==='Escape'){e.stopImmediatePropagation();done()}else if(e.key==='Enter'){e.stopImmediatePropagation();e.preventDefault();done();onOk()}};
+  document.addEventListener('keydown',kd,true);
+  w.addEventListener('click',e=>{e.stopPropagation();const b=e.target.closest('[data-c]');if(e.target===w||(b&&b.dataset.c==='no')){done();return}if(b&&b.dataset.c==='ok'){done();onOk()}});
+  setTimeout(()=>{const n=w.querySelector('[data-c="no"]');if(n)n.focus()},30)}
+async function deletePlaylist(p){const t=p.title;let ok=false,last=null;
+  /* beide Wege probieren: neue Bibliotheks-Schnittstelle und klassisches Entfolgen */
+  try{await api('/me/library',{method:'DELETE',query:{uris:p.uri}});ok=true}catch(e){last=e}
+  try{await api(`/playlists/${p.id}/followers`,{method:'DELETE'});ok=true}catch(e){if(!ok)last=e}
+  if(!ok){toast('Löschen ging nicht: '+friendly(last)+(last&&last.status?` (${last.status})`:''));console.warn(last);return}
+  const k=LIB.playlists.indexOf(p);if(k>=0)LIB.playlists.splice(k,1);ITEMS.delete(p.uri);
+  const after=()=>{if(tab==='library'&&state==='browse')setList(listFor(),false)};
+  if(state==='open'&&list[openIdx]===p)close(after);else after();
+  toast(`„${t}“ gelöscht`)}
 function openEdit(anchor,p){const m=$('more');closePops(m);delArm=false;
-  const render=()=>{m.innerHTML=(p.fixed?'':`<button data-e="rename">Umbenennen</button>`)+(p.fixed?'':`<label class="mi"><button data-e="img" type="button">Bild ändern</button><input type="file" id="efile" accept="image/*" hidden></label>`)+(p.fixed?'':`<button data-e="share">Link kopieren</button>`)+(p.fixed?'':`<hr><button data-e="del" class="danger">${delArm?'Wirklich löschen? Nochmal klicken':'Playlist löschen'}</button>`);
+  const render=()=>{m.innerHTML=(p.fixed?'':`<button data-e="rename">Umbenennen</button>`)+(p.fixed?'':`<label class="mi"><button data-e="img" type="button">Bild ändern</button><input type="file" id="efile" accept="image/*" hidden></label>`)+(p.fixed?'':`<button data-e="share">Link kopieren</button>`)+(p.fixed?'':`<hr><button data-e="del" class="danger">Playlist löschen</button>`);
     const ef=$('efile');if(ef)pickImage(ef,async c=>{const old=[p.cover,p.coverL,p.colors,p.lum];applyCover(p,c);refreshCover(p);setBg(p);try{await uploadCover(p,c);toast('Bild geändert')}catch(e){[p.cover,p.coverL,p.colors,p.lum]=old;refreshCover(p);fail(e)}})};
   if(p.fixed){toast('Lieblingssongs lassen sich nicht umbenennen oder löschen.');return}
   render();
   m.onclick=async e=>{e.stopPropagation();const b=e.target.closest('[data-e]');if(!b)return;const a=b.dataset.e;
     if(a==='img'){$('efile').click();m.hidden=true;return}
-    if(a==='del'){if(!delArm){delArm=true;render();placeUnder(m,anchor,false);return}m.hidden=true;const t=p.title;
-      try{try{await libSet([p.uri],false)}catch(err1){await api(`/playlists/${p.id}/followers`,{method:'DELETE'})}const k=LIB.playlists.indexOf(p);if(k>=0)LIB.playlists.splice(k,1);close(()=>{if(tab==='library')setList(listFor(),false)});toast(`„${t}“ gelöscht`)}catch(err){fail(err)}return}
+    if(a==='del'){m.hidden=true;confirmBox(`„${p.title}“ löschen?`,'Die Playlist verschwindet aus deiner Bibliothek und von Spotify. Das lässt sich hier nicht rückgängig machen.','Löschen',()=>deletePlaylist(p));return}
     m.hidden=true;
     if(a==='share'){const url='https://open.spotify.com/playlist/'+p.id;try{await navigator.clipboard.writeText(url);toast('Link kopiert')}catch(err){toast(url)}return}
     if(a==='rename'){const h=$('tltitle');h.contentEditable='true';h.focus();document.getSelection().selectAllChildren(h);
