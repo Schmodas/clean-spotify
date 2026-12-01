@@ -328,6 +328,25 @@ body{margin:0;font-size:14px}
 .nav,.avatar,.sub,.back,.cv,.tl,.flabel,.pmenu,.dpop,.more,.modal,.qpanel,.fsp,.login{app-region:no-drag;-webkit-app-region:no-drag}
 }
 @media (display-mode: standalone),(display-mode: window-controls-overlay){.fs{display:none!important}}
+
+.mdisc{cursor:pointer;transition:transform .25s}
+.mdisc:hover{transform:scale(1.08)}
+.fsp{animation:none;background:transparent}
+.fsp::before{content:"";position:absolute;inset:0;background:var(--ground);opacity:0;transition:opacity .6s}
+.fsp .fbg,.fsp .fshade{opacity:0;transition:opacity .7s ease}
+.fsp.on::before{opacity:1}.fsp.on .fbg{opacity:.9}.fsp.on .fshade{opacity:1}
+.fsp .finfo,.fsp .fprog,.fsp .fctl,.fsp .lyr,.fsp .fclose,.fsp .lnote{opacity:0;transform:translateY(14px);transition:opacity .45s ease .4s,transform .45s ease .4s}
+.fsp .fclose{transform:none}
+.fsp.on .finfo,.fsp.on .fprog,.fsp.on .fctl,.fsp.on .lyr,.fsp.on .fclose,.fsp.on .lnote{opacity:1;transform:none}
+.fsp.out .finfo,.fsp.out .fprog,.fsp.out .fctl,.fsp.out .lyr,.fsp.out .fclose,.fsp.out .lnote,.fsp.out::before,.fsp.out .fbg,.fsp.out .fshade{transition-delay:0s;transition-duration:.35s}
+.fsp.on .lnote{transform:translateX(-50%)}.fsp .lnote{transform:translate(-50%,14px)}
+.fdisc{will-change:transform}
+.addq{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 16px;border-radius:999px;border:1px solid var(--line);background:var(--veil);max-width:420px}
+.addq svg{width:17px;height:17px;flex:none;color:var(--ink-dim)}
+.addq input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--ink);font:inherit;font-size:calc(14px*var(--ts))}
+.addrow .thumb{display:block;width:calc(34px*var(--ts));height:calc(34px*var(--ts));border-radius:6px;background-size:cover;background-position:center}
+.addrow .ra i{opacity:1!important;visibility:visible!important}
+.addrow .ra i.done{color:var(--ink);background:var(--veil-strong)}
 </style>
 </head>
 <body>
@@ -384,7 +403,7 @@ body{margin:0;font-size:14px}
       <div class="vol"><button class="mbtn sm" id="mvol" aria-label="Stummschalten"></button><input type="range" id="vrange" min="0" max="100" value="70" aria-label="Lautstärke"></div>
       <button class="mbtn sm" id="mqueue" aria-label="Warteschlange"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M16 14v6l4-3z" fill="currentColor"/></svg></button>
       <button class="mbtn sm" id="mdev" aria-label="Geräte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="13" height="10" rx="2"/><path d="M7 18h5"/><rect x="18" y="8" width="4" height="12" rx="1.2"/></svg></button>
-      <button class="mbtn sm" id="mfs" aria-label="Vollbild-Player"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
+
     </div>
   </div>
 

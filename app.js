@@ -408,13 +408,22 @@ function renderTl(it){
   else rows=tracks.map((t,i)=>{const acts=t.episode||t.local?'':`<i class="lk${LIKED.has(t.uri)?' on':''}" data-a="like" title="Gefällt mir">${ICON_HEART}</i><i data-a="more" title="Mehr">${ICON_PLUS}</i>`;
     return `<li><button class="row" style="--i:${Math.min(i,14)};--r:${Math.max(0,nv-1-i)}" data-t="${i}"><span class="no">${String(i+1).padStart(2,'0')}</span><span class="tt"><b>${esc(t.t)}</b>${isMix&&t.a?`<small>${esc(t.a)}</small>`:''}</span><span class="ra">${acts}</span><span class="d">${fmt(t.s)}</span></button></li>`}).join('');
   const own=isOwn(it);const canPlay=!it.create&&(it.blocked||(tracks&&tracks.length)||(!tracks&&!it.loadError));
-  tl.innerHTML=`<div class="tl-head"><div class="k">${esc(it.kind)}</div><h2 id="tltitle">${esc(it.title)}</h2><div class="m">${meta}</div>${canPlay?`<div class="acts"><button class="btn" id="pbig">${ICON_PLAY}<span>Abspielen</span></button>${it.type==='show'||it.type==='audiobook'?'':`<button class="btn ghost" id="pshuf">${ICON_SHUF}<span>Zufall</span></button>`}${own&&!it.fixed?`<button class="btn ghost icon" id="pedit" aria-label="Playlist bearbeiten"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>`:''}</div>`:''}</div><ol class="rows">${rows}</ol>`;
+  const canAdd=own&&!it.fixed&&it.type==='playlist'&&!!tracks;
+  if(canAdd&&it._adding==null&&!tracks.length)it._adding=true;
+  const adding=canAdd&&it._adding;
+  if(adding)rows=addRows(it);
+  const acts=(canPlay&&!adding?`<button class="btn" id="pbig">${ICON_PLAY}<span>Abspielen</span></button>${it.type==='show'||it.type==='audiobook'?'':`<button class="btn ghost" id="pshuf">${ICON_SHUF}<span>Zufall</span></button>`}`:'')
+    +(canAdd?(adding?(tracks.length?`<button class="btn" id="padd"><span>Fertig</span></button>`:''):`<button class="btn ghost icon" id="padd" aria-label="Songs hinzufügen" title="Songs hinzufügen">${ICON_PLUS}</button>`):'')
+    +(own&&!it.fixed&&!it.create?`<button class="btn ghost icon" id="pedit" aria-label="Playlist bearbeiten"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>`:'');
+  tl.innerHTML=`<div class="tl-head"><div class="k">${esc(it.kind)}</div><h2 id="tltitle">${esc(it.title)}</h2><div class="m">${meta}</div>${acts?`<div class="acts">${acts}</div>`:''}${adding?`<label class="addq"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="addq" type="search" placeholder="Songs für diese Playlist suchen" autocomplete="off" value="${esc(it._addQ||'')}"></label>`:''}</div><ol class="rows">${rows}</ol>`;
+  const pa=$('padd');if(pa)pa.addEventListener('click',()=>{it._adding=!adding;renderTl(it);tl.classList.add('show');if(it._adding)setTimeout(()=>{const q=$('addq');if(q)q.focus()},30)});
+  const aq=$('addq');if(aq){aq.addEventListener('keydown',e=>e.stopPropagation());aq.addEventListener('input',()=>{it._addQ=aq.value;addSearch(it)});if(!tracks.length)setTimeout(()=>{if(document.activeElement===document.body)aq.focus()},1100)}
   if(it.create)bindCreate(it);
   const pe=$('pedit');if(pe)pe.addEventListener('click',e=>{e.stopPropagation();openEdit(pe,it)});
   tl.insertAdjacentHTML('beforeend','<div class="sbar" id="sbar"><i id="sthumb"></i></div>');
   const rowsEl=tl.querySelector('.rows');rowsEl.addEventListener('scroll',()=>{updSbar();flashSbar()},{passive:true});
   bindSbar(rowsEl);setTimeout(updSbar,50);
-  rowsEl.addEventListener('click',e=>{const b=e.target.closest('.row');if(!b)return;const a=e.target.closest('[data-a]');const ti=+b.dataset.t;
+  rowsEl.addEventListener('click',e=>{const b=e.target.closest('.row');if(!b)return;if(b.dataset.add!=null){addToPl(it,+b.dataset.add,b);return}const a=e.target.closest('[data-a]');const ti=+b.dataset.t;
     if(a&&a.dataset.a==='like'){e.stopPropagation();toggleLike(it.tracks[ti]);return}
     if(a&&a.dataset.a==='more'){e.stopPropagation();openMore(a,it,ti);return}
     play(it,ti,{row:true})});
@@ -423,6 +432,29 @@ function renderTl(it){
   const ps=$('pshuf');if(ps)ps.addEventListener('click',()=>play(it,0,{shuffle:true}));
   syncRows();
 }
+/* Songs direkt in eine eigene Playlist suchen und hinzufügen */
+function addRows(it){const res=it._addRes;
+  if(!res)return `<li class="note">${it.tracks.length?'Such oben nach Songs, Künstlern oder Alben und tipp einen Treffer an, um ihn hinzuzufügen.':'Diese Playlist ist noch leer. Such oben nach Songs und tipp einen Treffer an, um ihn hinzuzufügen.'}</li>`;
+  if(res==='load')return `<li class="lrow"><i class="ld"></i>Sucht …</li>`;
+  if(!res.length)return `<li class="note">Nichts gefunden.</li>`;
+  const have=new Set(it.tracks.map(t=>t.uri));
+  return res.map((t,i)=>`<li><button class="row addrow" style="--i:${Math.min(i,14)};--r:0" data-add="${i}"><span class="no"><i class="thumb" style="background-image:url('${t.cover||''}')"></i></span><span class="tt"><b>${esc(t.t)}</b><small>${esc(t.a)}${t.albumName?' · '+esc(t.albumName):''}</small></span><span class="ra"><i class="${have.has(t.uri)?'done':''}" title="Hinzufügen">${have.has(t.uri)?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>':ICON_PLUS}</i></span><span class="d">${fmt(t.s)}</span></button></li>`).join('')}
+let addT=null,addSeq=0;
+function addSearch(it){clearTimeout(addT);const q=(it._addQ||'').trim();const rowsEl=tl.querySelector('.rows');
+  const paint=()=>{if(list[openIdx]!==it||!it._adding)return;const r=tl.querySelector('.rows');if(r){r.innerHTML=addRows(it);r.scrollTop=0;setTimeout(updSbar,30)}};
+  if(!q){it._addRes=null;paint();return}
+  addT=setTimeout(async()=>{const my=++addSeq;it._addRes='load';paint();
+    try{const r=await api('/search',{query:{q,type:'track',limit:10}});if(my!==addSeq)return;
+      it._addRes=(r.tracks&&r.tracks.items||[]).filter(Boolean).map(t=>{const tr=trackOf(t);tr.coverL=pickImg(t.album&&t.album.images,640);return tr});paint()}
+    catch(e){if(my===addSeq){it._addRes=[];paint();fail(e)}}},300)}
+async function addToPl(it,i,btn){const t=it._addRes&&it._addRes[i];if(!t)return;
+  if(it.tracks.some(x=>x.uri===t.uri)){toast(`„${t.t}“ ist schon drin`);return}
+  const ic=btn.querySelector('.ra i');ic.classList.add('done');ic.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  try{await api(`/playlists/${it.id}/items`,{method:'POST',body:{uris:[t.uri]}});it.tracks.push({...t});it.total=it.tracks.length;
+    const m=tl.querySelector('.tl-head .m');if(m)m.textContent=`von dir · ${it.tracks.length} ${it.tracks.length===1?'Song':'Songs'}`;
+    if(it.tracks.length===1&&!$('padd')){const a=tl.querySelector('.acts');if(a)a.insertAdjacentHTML('afterbegin','<button class="btn" id="padd"><span>Fertig</span></button>');$('padd').addEventListener('click',()=>{it._adding=false;renderTl(it);tl.classList.add('show')})}
+    toast(`„${t.t}“ hinzugefügt`)}
+  catch(e){ic.classList.remove('done');ic.innerHTML=ICON_PLUS;fail(e)}}
 let sbTimer;
 function updSbar(){const r=tl.querySelector('.rows'),s=$('sbar'),th=$('sthumb');if(!r||!s)return;
   const ch=r.clientHeight,sh=r.scrollHeight;const has=sh>ch+2;s.classList.toggle('has',has);s.style.display=has?'':'none';if(!has)return;
@@ -760,11 +792,23 @@ function fspSync(){if(fsp.hidden||!playing)return;const p=playing,c=p.coverL||p.
   $('ftitle').textContent=p.t;$('fartist').textContent=[p.a,p.albumName].filter(Boolean).join(' · ');$('fplay').innerHTML=p.paused?ICON_PLAY:ICON_PAUSE;$('fspin').className='spin '+(p.paused?'paused':'playing');
   if(lyKey!==p.uri){lyKey=p.uri;$('lyr').innerHTML=''}
   fspUpdate()}
-$('mfs').addEventListener('click',()=>{if(!playing){toast('Starte zuerst einen Song');return}fsp.hidden=false;lyKey='';fspSync()});
-$('fclose').addEventListener('click',()=>{fsp.hidden=true});
+/* Die Schallplatte im Player fliegt groß in den Vollbild-Player und beim Schließen wieder zurück */
+const mdiscEl=document.querySelector('.mdisc'),fdiscEl=document.querySelector('.fdisc');let fspBusy=false;
+function discDelta(){const a=mdiscEl.getBoundingClientRect(),b=fdiscEl.getBoundingClientRect();return `translate(${(a.left+a.width/2-(b.left+b.width/2)).toFixed(1)}px,${(a.top+a.height/2-(b.top+b.height/2)).toFixed(1)}px) scale(${(a.width/b.width).toFixed(4)})`}
+function openFsp(){if(!playing){toast('Starte zuerst einen Song');return}if(fspBusy||!fsp.hidden)return;fspBusy=true;
+  fsp.classList.remove('on','out');fsp.hidden=false;lyKey='';fspSync();
+  fdiscEl.style.transition='none';fdiscEl.style.transform=discDelta();mdiscEl.style.visibility='hidden';void fdiscEl.offsetWidth;
+  requestAnimationFrame(()=>{fsp.classList.add('on');fdiscEl.style.transition='transform .9s cubic-bezier(.22,.9,.24,1)';fdiscEl.style.transform='none'});
+  setTimeout(()=>{fspBusy=false},900)}
+function closeFsp(){if(fspBusy||fsp.hidden)return;fspBusy=true;
+  fsp.classList.add('out');fsp.classList.remove('on');
+  fdiscEl.style.transition='transform .75s cubic-bezier(.5,0,.2,1)';fdiscEl.style.transform=discDelta();
+  setTimeout(()=>{fsp.hidden=true;fsp.classList.remove('out');fdiscEl.style.transition='none';fdiscEl.style.transform='';mdiscEl.style.visibility='';fspBusy=false},760)}
+mdiscEl.addEventListener('click',openFsp);mdiscEl.setAttribute('role','button');mdiscEl.setAttribute('title','Groß anzeigen');
+$('fclose').addEventListener('click',closeFsp);
 $('fplay').addEventListener('click',togglePause);$('fnext').addEventListener('click',next);$('fprev').addEventListener('click',prev);
 $('fbar').addEventListener('click',e=>{if(!playing)return;const r=$('fbar').getBoundingClientRect();seekTo(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*playing.dur)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!fsp.hidden){fsp.hidden=true;e.stopImmediatePropagation()}else if(!$('settings').hidden){$('settings').hidden=true;e.stopImmediatePropagation()}else closePops()}},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!fsp.hidden){closeFsp();e.stopImmediatePropagation()}else if(!$('settings').hidden){$('settings').hidden=true;e.stopImmediatePropagation()}else closePops()}},true);
 
 /* =====================================================================
    Zufall, Wiederholen, Lautstärke
