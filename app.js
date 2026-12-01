@@ -788,7 +788,7 @@ $('dlist').addEventListener('click',async e=>{const b=e.target.closest('[data-d]
    ===================================================================== */
 const fsp=$('fsp');
 /* ---------- Lyrics: Spicy Lyrics (Wort für Wort), sonst LRCLIB ---------- */
-const SPICY_KEY='';/* öffentlicher Browser-Schlüssel (sl_pk_…), nur für schmodas.github.io freigegeben */
+const SPICY_KEY='sl_pk_f0gIkjnDSsYk8usNsKjnjcW31i6E-9cuWzd7lL0Nxo0';/* öffentlicher Browser-Schlüssel (sl_pk_…), nur für schmodas.github.io freigegeben */
 const LYC=new Map();let LY=null,lyEls=[],lyCur=-2,lyUri='';
 function estimateWords(text,t,end){const ws=String(text||'♪').split(/\s+/).filter(Boolean);const tot=ws.reduce((a,w)=>a+w.length,0)||1,span=Math.max(.3,end-t);let b=0;
   return ws.map(w=>{const s0=t+span*b/tot;b+=w.length;return{text:w,t:s0,end:t+span*b/tot,space:true}})}
@@ -801,8 +801,11 @@ function fromSpicy(body){
 async function getSpicy(p){if(!SPICY_KEY||!p.id)return null;
   const r=await fetch('https://api.spicylyrics.org/v1/lyrics/'+encodeURIComponent(p.id),{headers:{Authorization:'Bearer '+SPICY_KEY}});if(!r.ok)return null;
   const b=(await r.json()).Body;if(!b)return null;const out=fromSpicy(b);if(!out.lines.length)return null;
-  let cr='Lyrics: Spicy Lyrics';if(b.source==='spicy_lyrics'){const a=b.UploadAttribution||{},m=a.Maker&&a.Maker.username,u=a.Uploader&&a.Uploader.username;if(m)cr+=' · Sync von '+m;if(u&&u!==m)cr+=' · hochgeladen von '+u}else if(b.source)cr+=' · Quelle: '+b.source.replace(/_/g,' ');
-  if(b.SongWriters&&b.SongWriters.length)cr+=' · Text: '+b.SongWriters.slice(0,3).join(', ');out.credit=cr;return out}
+  const lk=(o)=>{if(!o||!o.username)return '';const n=esc(o.username);return /^https?:/.test(o.url||'')?`<a href="${esc(o.url)}" target="_blank" rel="noopener">${n}</a>`:n};
+  let cr='Lyrics: <a href="https://spicylyrics.org" target="_blank" rel="noopener">Spicy Lyrics</a>';
+  if(b.source==='spicy_lyrics'){const a=b.UploadAttribution||{},m=a.Maker,u=a.Uploader;if(m&&m.username)cr+=' · Sync von '+lk(m);if(u&&u.username&&(!m||u.username!==m.username))cr+=' · hochgeladen von '+lk(u)}
+  else if(b.source)cr+=' · Quelle: '+esc(b.source.replace(/_/g,' '));
+  if(b.SongWriters&&b.SongWriters.length)cr+=' · Text: '+esc(b.SongWriters.slice(0,3).join(', '));out.credit=cr;out.html=true;return out}
 async function getLrclib(p){const clean=x=>String(x||'').replace(/\s*[-–]\s*(remaster|live|mono|stereo|radio edit).*$/i,'').replace(/\s*\((feat|ft|with)\.?[^)]*\)/i,'').trim();
   const q=new URLSearchParams({track_name:clean(p.t),artist_name:String(p.a||'').split(',')[0].trim(),album_name:p.albumName||'',duration:Math.round(p.dur||0)});
   let r=await fetch('https://lrclib.net/api/get?'+q);let d=r.ok?await r.json():null;
@@ -818,6 +821,7 @@ async function loadLyrics(p){if(LYC.has(p.uri))return LYC.get(p.uri);
   let res=null;try{res=await getSpicy(p)}catch(e){}
   if(!res){try{res=await getLrclib(p)}catch(e){}}
   res=res||{none:true};LYC.set(p.uri,res);return res}
+function setCredit(r){const n=$('lnote');if(r&&r.html)n.innerHTML=r.credit;else n.textContent=(r&&r.credit)||''}
 function lyMsg(t){$('lyr').innerHTML=`<div class="lyr-in lyr-msg"><p class="ly cur">${esc(t)}</p></div>`;lyEls=[];lyCur=-2}
 async function showLyrics(){const p=playing;if(!p)return;const uri=p.uri;if(lyUri===uri)return;lyUri=uri;LY=null;lyEls=[];lyCur=-2;
   const lyr=$('lyr');lyr.classList.remove('static');$('lnote').textContent='';
@@ -825,8 +829,8 @@ async function showLyrics(){const p=playing;if(!p)return;const uri=p.uri;if(lyUr
   lyMsg('Lyrics laden …');
   const res=await loadLyrics(p);if(!playing||playing.uri!==uri)return;
   if(res.none||(!res.lines.length&&!res.instrumental)){lyMsg('Für diesen Song gibt es keine Lyrics.');return}
-  if(res.instrumental){lyMsg('♪ Instrumental');$('lnote').textContent=res.credit||'';return}
-  LY=res;$('lnote').textContent=res.credit||'';
+  if(res.instrumental){lyMsg('♪ Instrumental');setCredit(res);return}
+  LY=res;setCredit(res);
   if(!res.synced){lyr.classList.add('static');lyr.innerHTML='<div class="lyr-in">'+res.lines.map(l=>`<p class="ly past">${esc(l.text)}</p>`).join('')+'</div>';lyr.scrollTop=0;return}
   lyr.innerHTML='<div class="lyr-in" id="lyin">'+res.lines.map((l,i)=>`<p class="ly${l.opp?' opp':''}" data-i="${i}">`+l.parts.map((w,k)=>`<span class="w" data-k="${k}">${esc(w.text)}</span>${w.space&&k<l.parts.length-1?' ':''}`).join('')+'</p>').join('')+'</div>';
   lyEls=[...lyr.querySelectorAll('.ly')].map(el=>({el,ws:[...el.querySelectorAll('.w')]}));
