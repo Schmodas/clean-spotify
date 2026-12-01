@@ -362,6 +362,33 @@ body{margin:0;font-size:14px}
 .lyr.static .lyr-in{padding-top:14vh;padding-bottom:20vh}.lyr.static .ly{cursor:default;font-size:clamp(20px,2.2vw,32px)}
 .lyr-msg .ly{color:rgba(255,255,255,.45);font-size:clamp(20px,2vw,28px);cursor:default}
 .lnote a{color:inherit;text-decoration:underline;text-underline-offset:2px}.lnote a:hover{color:var(--ink)}
+
+/* Lyrics wie beim Wallpaper „Glass Lockscreen“ */
+.lyr{height:470px;align-self:center;overflow:hidden;cursor:default;font-family:"Segoe UI Variable Display","Segoe UI",var(--f-body);
+  -webkit-mask-image:linear-gradient(transparent 0%,#000 14%,#000 86%,transparent 100%);mask-image:linear-gradient(transparent 0%,#000 14%,#000 86%,transparent 100%)}
+.lyr #lyin{padding:0 24px;transition:transform .7s cubic-bezier(.2,.8,.2,1),opacity .25s}
+.lyr .line{font-size:clamp(30px,2.7vw,50px);font-weight:900;line-height:1.18;letter-spacing:-.5px;margin-bottom:30px;opacity:.35;filter:blur(1.2px);transition:opacity .4s,filter .4s;cursor:pointer;color:#fff;text-wrap:pretty}
+.lyr .line.active{opacity:1;filter:drop-shadow(0 0 12px rgba(255,255,255,.25))}
+.lyr .line:not(.active):hover{opacity:.6;filter:none}
+.lyr.static{overflow-y:auto;scrollbar-width:none}.lyr.static::-webkit-scrollbar{display:none}
+.lyr.static #lyin{padding-top:60px;padding-bottom:120px}
+.lyr.static .line{opacity:.9;filter:none;cursor:default}
+.lyr .msg{font-size:26px;font-weight:700;opacity:.6;margin-top:190px}
+.lyr .msgSub{font-size:15px;font-weight:500;opacity:.7;margin-top:6px}
+.lyr .s{background:linear-gradient(90deg,#fff var(--p,0%),rgba(255,255,255,.4) var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lyr .line:not(.active) .s{--p:100%!important}
+.lyr .word{display:inline-block;white-space:nowrap;transform-origin:50% 68%;transform:scale(1) translateZ(0);filter:drop-shadow(0 0 8px rgba(255,255,255,0));will-change:transform;backface-visibility:hidden;transition:transform .45s cubic-bezier(.25,.1,.25,1),filter .45s;padding:.3em .25em;margin:-.3em -.25em}
+.lyr .word.sing{transform:scale(1.06) translateZ(0);filter:drop-shadow(0 0 8px rgba(255,255,255,.35))}
+.lyr .word.long.sing{transform:scale(1) translateZ(0)}
+.lyr .letter{display:inline-block;transform-origin:50% 68%;transform:scale(1) translateZ(0);filter:drop-shadow(0 0 10px rgba(255,255,255,0));backface-visibility:hidden;transition:transform .5s cubic-bezier(.25,.1,.25,1),filter .5s;padding:.3em 0;margin:-.3em 0}
+.lyr .line:not(.active) .word{transform:scale(1) translateZ(0);filter:drop-shadow(0 0 8px rgba(255,255,255,0))}
+.lyr .bgv{font-size:.6em;font-weight:800;letter-spacing:0;margin-top:6px;opacity:.75}
+.lyr .line:not(.active) .bgv{opacity:.6}
+.lyr .line.duet{text-align:right}
+.lyr .line.pause{height:0;margin-bottom:0;opacity:0;filter:none;cursor:default;transition:height .5s cubic-bezier(.2,.8,.2,1),margin .5s cubic-bezier(.2,.8,.2,1),opacity .4s}
+.lyr .line.pause.active{height:59px;margin-bottom:30px;opacity:1;filter:none}
+.lyr .dots{display:inline-flex;align-items:center;gap:12px;height:59px;transform-origin:20px 50%;will-change:transform}
+.lyr .dot{width:14px;height:14px;border-radius:50%;background:#fff;opacity:.3;will-change:transform,opacity}
 </style>
 </head>
 <body>

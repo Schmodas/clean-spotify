@@ -789,47 +789,102 @@ $('dlist').addEventListener('click',async e=>{const b=e.target.closest('[data-d]
 const fsp=$('fsp');
 /* ---------- Lyrics über Spicy Lyrics (Wort für Wort) ---------- */
 const SPICY_KEY='sl_pk_f0gIkjnDSsYk8usNsKjnjcW31i6E-9cuWzd7lL0Nxo0';/* öffentlicher Browser-Schlüssel (sl_pk_…), nur für schmodas.github.io freigegeben */
-const LYC=new Map();let LY=null,lyEls=[],lyCur=-2,lyUri='';
-function estimateWords(text,t,end){const ws=String(text||'♪').split(/\s+/).filter(Boolean);const tot=ws.reduce((a,w)=>a+w.length,0)||1,span=Math.max(.3,end-t);let b=0;
-  return ws.map(w=>{const s0=t+span*b/tot;b+=w.length;return{text:w,t:s0,end:t+span*b/tot,space:true}})}
+const LYC=new Map();let lyUri='';
+/* Aufbau und Verhalten wie beim Wallpaper „Glass Lockscreen“: Silben füllen sich, das gesungene Wort wächst,
+   lange Wörter wachsen Buchstabe für Buchstabe, Adlibs klein darunter, Duette rechtsbündig, Pausen als drei Punkte */
+function estimateLine(text,t,end){const ws=String(text||'♪').split(/\s+/).filter(Boolean);const tot=ws.reduce((a,w)=>a+w.length,0)||1,span=Math.max(.3,end-t);let b=0;
+  return{t,end,parts:ws.map(w=>{const s0=t+span*b/tot;b+=w.length;return{text:w,t:s0,end:t+span*b/tot,space:true}})}}
 function fromSpicy(body){
   if(body.Type==='Static'){const src=body.Lines||body.Content||[];return{synced:false,lines:src.map(l=>({text:l.Text||(l.Lead&&l.Lead.Syllables?l.Lead.Syllables.map(x=>x.Text).join(' '):'')}))}}
-  const lines=[];(body.Content||[]).forEach(c=>{
-    if(c.Lead&&c.Lead.Syllables&&c.Lead.Syllables.length){const sy=c.Lead.Syllables;lines.push({t:c.Lead.StartTime??sy[0].StartTime,end:c.Lead.EndTime??sy[sy.length-1].EndTime,opp:!!c.OppositeAligned,parts:sy.map(x=>({text:x.Text,t:x.StartTime,end:x.EndTime,space:!x.IsPartOfWord}))})}
-    else if(c.Text!=null)lines.push({t:c.StartTime,end:c.EndTime,parts:estimateWords(c.Text,c.StartTime,c.EndTime)})});
-  return{synced:true,lines}}
+  const toParts=syl=>syl.filter(x=>x&&x.Text!=null&&isFinite(x.StartTime)&&isFinite(x.EndTime)).map(x=>({text:String(x.Text),t:+x.StartTime,end:+x.EndTime,space:!x.IsPartOfWord}));
+  const readBg=item=>(item.Background||[]).filter(b=>b.Syllables&&b.Syllables.length).map(b=>{const sy=b.Syllables;return{t:b.StartTime??sy[0].StartTime,end:b.EndTime??sy[sy.length-1].EndTime,parts:toParts(sy)}});
+  const lines=[];
+  (body.Content||[]).forEach(item=>{const bg=readBg(item),duet=!!item.OppositeAligned;
+    if(item.Lead&&item.Lead.Syllables&&item.Lead.Syllables.length){const sy=item.Lead.Syllables;lines.push({t:item.Lead.StartTime??sy[0].StartTime,end:item.Lead.EndTime??sy[sy.length-1].EndTime,parts:toParts(sy),bg,duet})}
+    else if(bg.length)lines.push({t:bg[0].t,end:Math.max(...bg.map(b=>b.end)),parts:[],bg,duet,bgOnly:true});
+    else if(item.Text!=null)lines.push(estimateLine(item.Text,item.StartTime,item.EndTime))});
+  return{synced:true,lines:lines.filter(l=>isFinite(l.t)&&isFinite(l.end)).sort((a,b)=>a.t-b.t)}}
 async function getSpicy(p){if(!SPICY_KEY||!p.id)return null;
   const r=await fetch('https://api.spicylyrics.org/v1/lyrics/'+encodeURIComponent(p.id),{headers:{Authorization:'Bearer '+SPICY_KEY}});if(!r.ok)return null;
-  const b=(await r.json()).Body;if(!b)return null;const out=fromSpicy(b);if(!out.lines.length)return null;
+  const b=(await r.json()).Body;if(!b||!((b.Content&&b.Content.length)||(b.Lines&&b.Lines.length)))return null;const out=fromSpicy(b);if(!out.lines.length)return null;
   const lk=(o)=>{if(!o||!o.username)return '';const n=esc(o.username);return /^https?:/.test(o.url||'')?`<a href="${esc(o.url)}" target="_blank" rel="noopener">${n}</a>`:n};
   let cr='Lyrics: <a href="https://spicylyrics.org" target="_blank" rel="noopener">Spicy Lyrics</a>';
   if(b.source==='spicy_lyrics'){const a=b.UploadAttribution||{},m=a.Maker,u=a.Uploader;if(m&&m.username)cr+=' · Sync von '+lk(m);if(u&&u.username&&(!m||u.username!==m.username))cr+=' · hochgeladen von '+lk(u)}
   else if(b.source)cr+=' · Quelle: '+esc(b.source.replace(/_/g,' '));
-  if(b.SongWriters&&b.SongWriters.length)cr+=' · Text: '+esc(b.SongWriters.slice(0,3).join(', '));out.credit=cr;out.html=true;return out}
+  out.credit=cr;out.html=true;return out}
 async function loadLyrics(p){if(LYC.has(p.uri))return LYC.get(p.uri);
   let res=null;try{res=await getSpicy(p)}catch(e){}
   res=res||{none:true};LYC.set(p.uri,res);return res}
 function setCredit(r){const n=$('lnote');if(r&&r.html)n.innerHTML=r.credit;else n.textContent=(r&&r.credit)||''}
-function lyMsg(t){$('lyr').innerHTML=`<div class="lyr-in lyr-msg"><p class="ly cur">${esc(t)}</p></div>`;lyEls=[];lyCur=-2}
-async function showLyrics(){const p=playing;if(!p)return;const uri=p.uri;if(lyUri===uri)return;lyUri=uri;LY=null;lyEls=[];lyCur=-2;
-  const lyr=$('lyr');lyr.classList.remove('static');$('lnote').textContent='';
+const MIN_PAUSE=3,LONG_WORD=.6;
+function addPauses(lines){const out=[];let prevEnd=0;lines.forEach(l=>{if(l.t-prevEnd>=MIN_PAUSE)out.push({t:prevEnd,end:l.t-.15,pause:true});out.push(l);prevEnd=Math.max(prevEnd,l.end,...(l.bg||[]).map(b=>b.end))});return out}
+let lyLines=[],lyIdx=-1,lyScroll=null,lySmooth=0,lyLast=0;
+const lyIn=()=>$('lyin');
+function lyMsg(t,sub){$('lyr').innerHTML=`<div id="lyin"><div class="msg">${esc(t)}${sub?`<div class="msgSub">${esc(sub)}</div>`:''}</div></div>`;lyLines=[];lyIdx=-1}
+function makeParts(container,parts){
+  const groups=[];let cur=null;
+  parts.forEach(p=>{if(!cur){cur={parts:[],t:p.t,end:p.end,space:false};groups.push(cur)}cur.parts.push(p);cur.end=p.end;if(p.space){cur.space=true;cur=null}});
+  const fills=[],words=[];
+  groups.forEach(g=>{const el=document.createElement('span');el.className='word';container.appendChild(el);
+    const long=(g.end-g.t)>LONG_WORD,w={el,t:g.t,end:g.end,long,letters:[]};if(long)el.classList.add('long');
+    g.parts.forEach(p=>{
+      if(!long){const sp=document.createElement('span');sp.className='s';sp.textContent=p.text;el.appendChild(sp);fills.push({el:sp,t:p.t,end:p.end});return}
+      const chars=Array.from(p.text||''),step=(p.end-p.t)/Math.max(1,chars.length);
+      chars.forEach((ch,k)=>{const sp=document.createElement('span');sp.className='s letter';sp.textContent=ch;el.appendChild(sp);const lt=p.t+step*k,item={el:sp,t:lt,end:lt+step};fills.push(item);w.letters.push(item)})});
+    words.push(w);if(g.space)container.appendChild(document.createTextNode(' '))});
+  return{fills,words}}
+function makeDots(container){const group=document.createElement('div');group.className='dots';const dots=[];for(let k=0;k<3;k++){const d=document.createElement('span');d.className='dot';group.appendChild(d);dots.push(d)}container.appendChild(group);return{group,dots}}
+function animateDots(ui,l,pos){if(!ui)return;const len=Math.max(.5,l.end-l.t),f=Math.min(1,Math.max(0,(pos-l.t)/len));
+  ui.dots.forEach((d,k)=>{let lit=f*3-k;lit=lit<0?0:lit>1?1:lit;d.style.opacity=(.3+.7*lit).toFixed(3);d.style.transform=`scale(${(1+.2*lit).toFixed(3)})`});
+  let scale=1+.06*Math.sin(performance.now()/1000*Math.PI*2/1.8),alpha=1;const remain=l.end-pos;
+  if(remain<.45){const k=Math.max(0,remain/.45);scale*=1+.3*(1-k);alpha=k}
+  ui.group.style.transform=`scale(${scale.toFixed(3)})`;ui.group.style.opacity=alpha.toFixed(3)}
+function renderLyrics(res){const box=$('lyr');box.innerHTML='<div id="lyin"></div>';const inner=lyIn();
+  if(!res.synced){box.classList.add('static');res.lines.forEach(l=>{const d=document.createElement('div');d.className='line';d.textContent=l.text;inner.appendChild(d)});lyLines=[];return}
+  lyLines=addPauses(res.lines.map(l=>({...l})));
+  lyLines.forEach(l=>{const d=document.createElement('div');d.className='line';
+    if(l.pause){d.classList.add('pause');l.dotsUI=makeDots(d)}
+    else{if(l.duet)d.classList.add('duet');const lead=document.createElement('div');lead.className='lead';d.appendChild(lead);const m=makeParts(lead,l.parts);l.fills=m.fills;l.words=m.words;
+      l.bgFills=[];l.bgWords=[];
+      if(l.bg&&l.bg.length){const bgEl=document.createElement('div');bgEl.className='bgv';d.appendChild(bgEl);l.bg.forEach((b,k)=>{if(k>0)bgEl.appendChild(document.createTextNode(' '));const mb=makeParts(bgEl,b.parts);l.bgFills.push(...mb.fills);l.bgWords.push(...mb.words)})}
+      if(l.bgOnly)lead.remove();
+      d.addEventListener('click',()=>seekTo(Math.max(0,l.t-.05)))}
+    l.el=d;inner.appendChild(d)});
+  lyIdx=-1;lyScroll=null;lySmooth=playing?playing.el:0;inner.style.transform=`translateY(${box.clientHeight*.4}px)`}
+async function showLyrics(){const p=playing;if(!p)return;const uri=p.uri;if(lyUri===uri)return;lyUri=uri;
+  const box=$('lyr'),inner=lyIn();if(inner)inner.style.opacity=0;await sleep(250);if(!playing||playing.uri!==uri)return;
+  box.classList.remove('static');setCredit(null);
   if(p.episode){lyMsg('Für Folgen gibt es keine Lyrics.');return}
-  lyMsg('Lyrics laden …');
+  lyMsg('Lyrics werden geladen …');
   const res=await loadLyrics(p);if(!playing||playing.uri!==uri)return;
-  if(res.none||(!res.lines.length&&!res.instrumental)){lyMsg('Für diesen Song gibt es keine Lyrics.');return}
-  if(res.instrumental){lyMsg('♪ Instrumental');setCredit(res);return}
-  LY=res;setCredit(res);
-  if(!res.synced){lyr.classList.add('static');lyr.innerHTML='<div class="lyr-in">'+res.lines.map(l=>`<p class="ly past">${esc(l.text)}</p>`).join('')+'</div>';lyr.scrollTop=0;return}
-  lyr.innerHTML='<div class="lyr-in" id="lyin">'+res.lines.map((l,i)=>`<p class="ly${l.opp?' opp':''}" data-i="${i}">`+l.parts.map((w,k)=>`<span class="w" data-k="${k}">${esc(w.text)}</span>${w.space&&k<l.parts.length-1?' ':''}`).join('')+'</p>').join('')+'</div>';
-  lyEls=[...lyr.querySelectorAll('.ly')].map(el=>({el,ws:[...el.querySelectorAll('.w')]}));
-  lyr.querySelectorAll('.ly').forEach(el=>el.addEventListener('click',()=>{const l=LY.lines[+el.dataset.i];if(l)seekTo(Math.max(0,l.t-.05))}));
-  lyUpdate(true)}
-const LY_OFF=.12;/* Lyrics leicht früher zeigen, gleicht die Verzögerung der Abfrage aus */
-function lyUpdate(force){if(!LY||!LY.synced||!lyEls.length||!playing)return;const el=playing.el+LY_OFF,L=LY.lines;
-  let cur=-1;for(let i=0;i<L.length;i++){if(el>=L[i].t)cur=i;else break}
-  if(cur!==lyCur||force){const prevC=lyCur;lyCur=cur;lyEls.forEach((o,i)=>{o.el.classList.toggle('cur',i===cur);o.el.classList.toggle('past',i<cur);if(i!==cur)o.ws.forEach(w=>w.style.setProperty('--p',i<cur?'100%':'0%'))});
-    const tgt=lyEls[Math.max(0,cur)];if(tgt){const lyr=$('lyr');$('lyin').style.transform=`translateY(${(-tgt.el.offsetTop+lyr.clientHeight*.34).toFixed(1)}px)`}}
-  if(cur>=0){const l=L[cur],o=lyEls[cur];l.parts.forEach((w,k)=>{const f=el<=w.t?0:el>=w.end?1:(el-w.t)/Math.max(.05,w.end-w.t);const wEl=o.ws[k];if(wEl){wEl.style.setProperty('--p',(f*100).toFixed(1)+'%');wEl.classList.toggle('sing',f>0&&f<1)}})}}
+  const i2=lyIn();if(i2)i2.style.opacity=0;await sleep(200);if(!playing||playing.uri!==uri)return;
+  if(res.none){lyMsg('Keine Lyrics verfügbar','Spicy Lyrics hat für diesen Song nichts.');return}
+  setCredit(res);try{renderLyrics(res)}catch(e){lyMsg('Keine Lyrics verfügbar','Fehler beim Anzeigen')}}
+const LY_OFF=.15;/* Lyrics leicht früher zeigen: größer = früher, kleiner (z. B. -0.2) = später */
+function animateParts(fills,words,pos){if(!fills)return;
+  fills.forEach(p=>{let f=(pos-p.t)/Math.max(.05,p.end-p.t);f=f<0?0:f>1?1:f;p.el.style.setProperty('--p',(f*100).toFixed(1)+'%')});
+  words.forEach(w=>{const on=pos>=w.t&&pos<w.end;w.el.classList.toggle('sing',on);
+    if(!w.long)return;
+    w.letters.forEach((c,j)=>{
+      if(on){const since=Math.max(0,pos-c.t),ez=x=>1-Math.pow(1-Math.min(1,Math.max(0,x)),3);
+        const grow=ez(since/Math.max(.35,c.end-c.t)),riseDur=Math.max(.25,c.end-c.t),arc=since<riseDur?ez(since/riseDur):1-ez((since-riseDur)/.9);
+        const power=Math.min(1,Math.max(0,(w.end-w.t-LONG_WORD)/2.4)),hold=ez((pos-w.t)/1.2),amp=.6*power*hold*(since>0?1:0),tm=performance.now()/1000;
+        const jx=amp*Math.sin(tm*38+j*1.7),jy=amp*.6*Math.sin(tm*43+j*2.9),lift=3+7*power,bigger=.16+.1*power,glow=.6+.35*power;
+        c.el.style.transition='none';
+        c.el.style.transform=`translate(${jx.toFixed(2)}px,${(jy-lift*Math.max(arc,.35*power*hold)).toFixed(2)}px) scale(${(1+bigger*grow).toFixed(3)}) translateZ(0)`;
+        c.el.style.filter=`drop-shadow(0 0 ${(10+8*power).toFixed(0)}px rgba(255,255,255,${(glow*Math.max(arc,.4*power*hold)).toFixed(3)}))`;c.active=true}
+      else if(c.active){c.el.style.transition='';c.el.style.transform='';c.el.style.filter='';c.active=false}})})}
+function lyUpdate(){if(!lyLines.length||!playing)return;
+  const now=performance.now(),dt=Math.min(.1,lyLast?(now-lyLast)/1000:0);lyLast=now;
+  if(!playing.paused)lySmooth+=dt;const drift=playing.el-lySmooth;
+  if(Math.abs(drift)>2)lySmooth=playing.el;else if(!playing.paused)lySmooth+=Math.max(-dt*.15,Math.min(dt*.15,drift*.05));else lySmooth+=drift*.1;
+  const pos=lySmooth+LY_OFF,L=lyLines;let idx=-1;for(let k=0;k<L.length;k++){if(L[k].t<=pos)idx=k;else break}
+  if(idx!==lyIdx){L.forEach((l,k)=>l.el&&l.el.classList.toggle('active',k===idx));
+    if(lyIdx>=0&&L[lyIdx]&&L[lyIdx].words){const old=L[lyIdx];old.words.concat(old.bgWords||[]).forEach(w=>{w.el.classList.remove('sing');w.letters.forEach(c=>{c.el.style.transition='';c.el.style.transform='';c.el.style.filter='';c.active=false})})}
+    lyIdx=idx}
+  const box=$('lyr'),inner=lyIn(),act=idx>=0?L[idx].el:null;
+  if(inner){const anchor=box.clientHeight/2-(act?act.offsetHeight/2:0),tgt=Math.round(anchor-(act?act.offsetTop:0));if(lyScroll===null||Math.abs(tgt-lyScroll)>=1){inner.style.transform=`translateY(${tgt}px)`;lyScroll=tgt}}
+  if(idx>=0){const l=L[idx];if(l.pause){animateDots(l.dotsUI,l,pos);return}animateParts(l.fills,l.words,pos);animateParts(l.bgFills,l.bgWords,pos)}}
 function fspUpdate(){if(fsp.hidden||!playing)return;const d=playing.dur||1;$('ffill').style.width=(Math.min(1,playing.el/d)*100).toFixed(2)+'%';$('fcur').textContent=fmt(playing.el);$('fdur').textContent=fmt(d);lyUpdate()}
 let fspCover='';
 function fspSync(){if(fsp.hidden||!playing)return;const p=playing,c=p.coverL||p.cover;$('fbg').style.backgroundImage=`url("${c}")`;$('flabelimg').style.backgroundImage=`url("${c}")`;
