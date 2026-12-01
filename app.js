@@ -804,17 +804,42 @@ function fromSpicy(body){
     else if(bg.length)lines.push({t:bg[0].t,end:Math.max(...bg.map(b=>b.end)),parts:[],bg,duet,bgOnly:true});
     else if(item.Text!=null)lines.push(estimateLine(item.Text,item.StartTime,item.EndTime))});
   return{synced:true,lines:lines.filter(l=>isFinite(l.t)&&isFinite(l.end)).sort((a,b)=>a.t-b.t)}}
-async function getSpicy(p){if(!SPICY_KEY||!p.id)return null;
-  const r=await fetch('https://api.spicylyrics.org/v1/lyrics/'+encodeURIComponent(p.id),{headers:{Authorization:'Bearer '+SPICY_KEY}});if(!r.ok)return null;
-  const b=(await r.json()).Body;if(!b||!((b.Content&&b.Content.length)||(b.Lines&&b.Lines.length)))return null;const out=fromSpicy(b);if(!out.lines.length)return null;
+/* Lyrics holen: zuerst direkt über die Spotify-ID, sonst Suche wie beim Wallpaper (genau → locker, Länge ±4 s, Varianten, Notfall andere Version) */
+const SPY='https://api.spicylyrics.org/v1';
+const spyGet=path=>fetch(SPY+path,{headers:{Authorization:'Bearer '+SPICY_KEY}});
+const cleanTitle=t=>String(t||'').replace(/\s*[-–]\s*(remaster|live|mono|stereo|radio|single|edit|version).*$/i,'').replace(/\s*\((feat|ft|with)\.?[^)]*\)/i,'').trim();
+const normT=x=>String(x||'').toLowerCase().replace(/\(.*?\)|\[.*?\]/g,'').replace(/[^a-z0-9äöüß]+/g,' ').trim();
+const secsOf=v=>{v=+v||0;return v>10000?v/1000:v};
+const hasBody=b=>b&&((b.Content&&b.Content.length)||(b.Lines&&b.Lines.length));
+async function lyricsById(id){const r=await spyGet('/lyrics/'+encodeURIComponent(id));if(!r.ok)return{status:r.status};const b=(await r.json()).Body;return hasBody(b)?{body:b}:{status:204}}
+async function searchSpicy(p,st){const dur=p.dur||0,title=p.t,artist=String(p.a||'').split(',')[0].trim(),album=p.albumName;
+  const base={title,artist,limit:'10'};if(dur>0)base.duration=String(Math.round(dur));
+  const tries=[];if(album)tries.push({...base,album});tries.push({...base});const ct=cleanTitle(title);if(ct&&ct!==title)tries.push({...base,title:ct});tries.push({q:`${ct||title} ${artist}`,limit:'10'});
+  for(const t of tries){const r=await spyGet('/tracks/search?'+new URLSearchParams(t));if(!r.ok){st.miss=`Suche fehlgeschlagen (${r.status})`;continue}
+    const results=((await r.json()).Body||{}).results||[];const nt=normT(title),nct=normT(ct),na=normT(p.a),out=[];
+    results.forEach(x=>{const titleOk=normT(x.title)===nt||normT(x.title)===nct,artistOk=!na||(x.artists||[]).some(a=>na.includes(normT(a))||normT(a).includes(na)),lenOk=!(dur>0)||Math.abs(secsOf(x.duration)-dur)<=4,exact=x.tier==='exact';
+      if(!exact&&titleOk&&artistOk&&!lenOk)st.loose.push({id:x.id,diff:Math.abs(secsOf(x.duration)-dur)});
+      if(exact||(titleOk&&artistOk&&lenOk)){out.push({id:x.id,score:exact?0:1});(x.variants||[]).forEach(v=>{if(!(dur>0)||Math.abs(secsOf(v.duration)-dur)<=4)out.push({id:v.id,score:exact?.5:1.5})})}});
+    out.sort((a,b)=>a.score-b.score);const ids=[...new Set(out.map(o=>o.id))].slice(0,5);if(ids.length)return ids}
+  if(!st.miss)st.miss='kein passender Song gefunden';return[]}
+async function getSpicy(p){if(!SPICY_KEY)return{none:true,miss:'kein Schlüssel'};const st={miss:'',loose:[]};let body=null,other=false;
+  if(p.id){try{const r=await lyricsById(p.id);if(r.body)body=r.body;else if(r.status&&r.status!==404&&r.status!==204)st.miss='Fehler '+r.status}catch(e){st.miss='Spicy Lyrics nicht erreichbar'}}
+  if(!body){let ids=[];try{ids=await searchSpicy(p,st)}catch(e){st.miss='Spicy Lyrics nicht erreichbar'}
+    const tried=new Set([p.id]);
+    for(const id of ids){if(tried.has(id))continue;tried.add(id);const r=await lyricsById(id);if(r.body){body=r.body;break}st.miss=r.status===404||r.status===204?'Song gefunden, aber keine Lyrics':'Fehler '+r.status}
+    if(!body&&p.dur>0&&st.loose.length){for(const o of st.loose.sort((a,b)=>a.diff-b.diff).filter(o=>!tried.has(o.id)).slice(0,4)){const r=await lyricsById(o.id);if(!r.body)continue;const endT=+r.body.EndTime;if(!isFinite(endT)||endT<=p.dur+6){body=r.body;other=true;break}}
+      if(!body)st.miss='nur andere Versionen des Songs gefunden'}}
+  if(!body)return{none:true,miss:st.miss||'Spicy Lyrics hat für diesen Song nichts'};
+  const out=fromSpicy(body);if(!out.lines.length)return{none:true,miss:'Lyrics leer'};
   const lk=(o)=>{if(!o||!o.username)return '';const n=esc(o.username);return /^https?:/.test(o.url||'')?`<a href="${esc(o.url)}" target="_blank" rel="noopener">${n}</a>`:n};
   let cr='Lyrics: <a href="https://spicylyrics.org" target="_blank" rel="noopener">Spicy Lyrics</a>';
-  if(b.source==='spicy_lyrics'){const a=b.UploadAttribution||{},m=a.Maker,u=a.Uploader;if(m&&m.username)cr+=' · Sync von '+lk(m);if(u&&u.username&&(!m||u.username!==m.username))cr+=' · hochgeladen von '+lk(u)}
-  else if(b.source)cr+=' · Quelle: '+esc(b.source.replace(/_/g,' '));
+  if(body.source==='spicy_lyrics'){const a=body.UploadAttribution||{},m=a.Maker,u=a.Uploader;if(m&&m.username)cr+=' · Sync von '+lk(m);if(u&&u.username&&(!m||u.username!==m.username))cr+=' · hochgeladen von '+lk(u)}
+  else if(body.source)cr+=' · Quelle: '+esc(body.source.replace(/_/g,' '));
+  if(other)cr+=' · andere Version, Timing kann abweichen';
   out.credit=cr;out.html=true;return out}
 async function loadLyrics(p){if(LYC.has(p.uri))return LYC.get(p.uri);
-  let res=null;try{res=await getSpicy(p)}catch(e){}
-  res=res||{none:true};LYC.set(p.uri,res);return res}
+  let res;try{res=await getSpicy(p)}catch(e){res={none:true,miss:'Fehler: '+(e&&e.message||e)}}
+  LYC.set(p.uri,res);return res}
 function setCredit(r){const n=$('lnote');if(r&&r.html)n.innerHTML=r.credit;else n.textContent=(r&&r.credit)||''}
 const MIN_PAUSE=3,LONG_WORD=.6;
 function addPauses(lines){const out=[];let prevEnd=0;lines.forEach(l=>{if(l.t-prevEnd>=MIN_PAUSE)out.push({t:prevEnd,end:l.t-.15,pause:true});out.push(l);prevEnd=Math.max(prevEnd,l.end,...(l.bg||[]).map(b=>b.end))});return out}
@@ -858,7 +883,7 @@ async function showLyrics(){const p=playing;if(!p)return;const uri=p.uri;if(lyUr
   lyMsg('Lyrics werden geladen …');
   const res=await loadLyrics(p);if(!playing||playing.uri!==uri)return;
   const i2=lyIn();if(i2)i2.style.opacity=0;await sleep(200);if(!playing||playing.uri!==uri)return;
-  if(res.none){lyMsg('Keine Lyrics verfügbar','Spicy Lyrics hat für diesen Song nichts.');return}
+  if(res.none){lyMsg('Keine Lyrics verfügbar',res.miss);return}
   setCredit(res);try{renderLyrics(res)}catch(e){lyMsg('Keine Lyrics verfügbar','Fehler beim Anzeigen')}}
 const LY_OFF=.15;/* Lyrics leicht früher zeigen: größer = früher, kleiner (z. B. -0.2) = später */
 function animateParts(fills,words,pos){if(!fills)return;
