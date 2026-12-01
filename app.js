@@ -1142,10 +1142,10 @@ function openEdit(anchor,p){const m=$('more');closePops(m);delArm=false;
     const ef=$('efile');if(ef)pickImage(ef,async c=>{const old=[p.cover,p.coverL,p.colors,p.lum];applyCover(p,c);refreshCover(p);setBg(p);try{await uploadCover(p,c);toast('Bild geändert')}catch(e){[p.cover,p.coverL,p.colors,p.lum]=old;refreshCover(p);fail(e)}})};
   if(p.fixed){toast('Lieblingssongs lassen sich nicht umbenennen oder löschen.');return}
   render();
-  m.onclick=async e=>{const b=e.target.closest('[data-e]');if(!b)return;const a=b.dataset.e;
+  m.onclick=async e=>{e.stopPropagation();const b=e.target.closest('[data-e]');if(!b)return;const a=b.dataset.e;
     if(a==='img'){$('efile').click();m.hidden=true;return}
     if(a==='del'){if(!delArm){delArm=true;render();placeUnder(m,anchor,false);return}m.hidden=true;const t=p.title;
-      try{await libSet([p.uri],false);const k=LIB.playlists.indexOf(p);if(k>=0)LIB.playlists.splice(k,1);close(()=>{if(tab==='library')setList(listFor(),false)});toast(`„${t}“ gelöscht`)}catch(err){fail(err)}return}
+      try{try{await libSet([p.uri],false)}catch(err1){await api(`/playlists/${p.id}/followers`,{method:'DELETE'})}const k=LIB.playlists.indexOf(p);if(k>=0)LIB.playlists.splice(k,1);close(()=>{if(tab==='library')setList(listFor(),false)});toast(`„${t}“ gelöscht`)}catch(err){fail(err)}return}
     m.hidden=true;
     if(a==='share'){const url='https://open.spotify.com/playlist/'+p.id;try{await navigator.clipboard.writeText(url);toast('Link kopiert')}catch(err){toast(url)}return}
     if(a==='rename'){const h=$('tltitle');h.contentEditable='true';h.focus();document.getSelection().selectAllChildren(h);
