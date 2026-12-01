@@ -246,8 +246,12 @@ function setFocus(i){const it=list[i];if(!it)return;
   flabel.querySelector('.h').textContent=it.song?'Klick oder Enter zum Abspielen':'Klick oder Enter zum Öffnen';flabel.querySelector('h1').textContent=it.title;flabel.querySelector('.a').textContent=it.artist;
   setBg(it)}
 function setBg(it){clearTimeout(bgTimer);bgTimer=setTimeout(()=>{analyze(it).then(()=>{
-  bgBack.style.backgroundImage=`url("${it.cover}")`;bgBack.classList.add('on');bgFront.classList.remove('on');[bgFront,bgBack]=[bgBack,bgFront];app.style.setProperty('--glow',(it.colors||PAL[0])[2]);
+  bgBack.style.backgroundImage=`url("${it.cover}")`;bgBack.classList.add('on');bgFront.classList.remove('on');[bgFront,bgBack]=[bgBack,bgFront];app.style.setProperty('--glow',(it.colors||PAL[0])[2]);setTheme(it);
   const l=it.lum==null?.3:it.lum;app.style.setProperty('--sh1',Math.max(.12,Math.min(.55,.12+(l-.42)*1.1)).toFixed(3));app.style.setProperty('--sh2',Math.max(.6,Math.min(.78,.6+(l-.42)*.45)).toFixed(3))})},150)}
+/* Farbe der Fensterleiste (Schließen/Minimieren) an den Hintergrund anpassen */
+const themeMeta=document.querySelector('meta[name="theme-color"]');
+function setTheme(it){if(!themeMeta)return;const c=(it.colors||PAL[0])[1],m=/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c);if(!m)return;
+  const k=.42+Math.max(0,.3-(it.lum||.3))*.6;const v=[m[1],m[2],m[3]].map(h=>Math.round(parseInt(h,16)*k+12*(1-k)));themeMeta.content='#'+v.map(x=>x.toString(16).padStart(2,'0')).join('')}
 function buildRight(items,spinIn){els2.forEach(e=>e.remove());list2=items;els2=items.map((it,j)=>mkCv(it,()=>pick(j)));target2=0;pos2=spinIn?-3:0;focus2=-1}
 function clamp2(v){return Math.max(0,Math.min(list2.length-1,v))}
 function ease(p){return p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2}
