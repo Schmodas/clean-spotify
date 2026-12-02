@@ -966,11 +966,18 @@ $('mshuf').addEventListener('click',async()=>{
   shufOn=!shufOn;syncShuf();hold(2000);try{await api('/me/player/shuffle',{method:'PUT',query:{state:shufOn}});toast(shufOn?'Zufallswiedergabe an':'Zufallswiedergabe aus')}catch(e){shufOn=!shufOn;syncShuf();holdUntil=0;fail(e)}});
 $('mrep').addEventListener('click',async()=>{const old=repMode;repMode=(repMode+1)%3;syncRep();hold(2000);try{await api('/me/player/repeat',{method:'PUT',query:{state:['off','context','track'][repMode]}});toast(['Wiederholen aus','Playlist/Album wiederholen','Song wiederholen'][repMode])}catch(e){repMode=old;syncRep();holdUntil=0;fail(e)}});
 const VOL_ICONS={0:'<path d="M11 5L6 9H3v6h3l5 4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6"/>',1:'<path d="M11 5L6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/>',2:'<path d="M11 5L6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18.5 6.5a7.5 7.5 0 0 1 0 11"/>'};
-function syncVol(){const v=volMuted?0:vol;$('mvol').innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${VOL_ICONS[v===0?0:v<50?1:2]}</svg>`;const r=$('vrange');r.value=v;r.style.setProperty('--v',v+'%')}
+function syncVol(){const v=volMuted?0:vol;$('mvol').innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${VOL_ICONS[v===0?0:v<50?1:2]}</svg>`;const r=$('vrange');r.value=v;r.style.setProperty('--v',v+'%');const r2=$('vrange2');if(r2){r2.value=v;r2.style.setProperty('--v',v+'%');$('vmute').innerHTML=$('mvol').innerHTML}}
 function sendVol(){volAt=Date.now();clearTimeout(volT);volT=setTimeout(()=>{const v=volMuted?0:vol;store.set('cs-vol',vol);api('/me/player/volume',{method:'PUT',query:{volume_percent:v}}).catch(e=>{if(e.status!==404)fail(e)})},220)}
 $('vrange').addEventListener('input',e=>{vol=+e.target.value;volMuted=vol===0;syncVol();sendVol()});
 $('vrange').addEventListener('pointerdown',()=>{volBusy=true});addEventListener('pointerup',()=>{volBusy=false});
-$('mvol').addEventListener('click',()=>{volMuted=!volMuted;if(!volMuted&&vol===0)vol=50;syncVol();sendVol()});
+const narrowVol=()=>matchMedia('(max-width:900px)').matches;
+function toggleMute(){volMuted=!volMuted;if(!volMuted&&vol===0)vol=50;syncVol();sendVol()}
+$('mvol').addEventListener('click',e=>{if(!narrowVol()){toggleMute();return}e.stopPropagation();const vp=$('volpop');if(!vp.hidden){vp.hidden=true;return}closePops(vp);vp.hidden=false;
+  const r=vp.getBoundingClientRect(),b=$('mvol').getBoundingClientRect(),ar=app.getBoundingClientRect();vp.style.left=Math.max(12,Math.min(ar.width-r.width-12,b.left+b.width/2-r.width/2-ar.left))+'px';vp.style.top=(b.top-ar.top-r.height-12)+'px'});
+$('vmute').addEventListener('click',e=>{e.stopPropagation();toggleMute()});
+$('vrange2').addEventListener('input',e=>{vol=+e.target.value;volMuted=vol===0;syncVol();sendVol()});
+$('vrange2').addEventListener('pointerdown',()=>{volBusy=true});
+$('volpop').addEventListener('click',e=>e.stopPropagation());
 syncVol();
 
 /* =====================================================================
@@ -1117,7 +1124,7 @@ async function openArtistById(id){if(!id)return;let a=ITEMS.get('spotify:artist:
    Profil-Menü & Einstellungen
    ===================================================================== */
 const pmenu=$('pmenu'),avatar=$('avatar');
-function closePops(except){[pmenu,$('dpop'),$('more')].forEach(p=>{if(p!==except)p.hidden=true});$('mdev').classList.remove('act')}
+function closePops(except){[pmenu,$('dpop'),$('more'),$('volpop')].forEach(p=>{if(p!==except)p.hidden=true});$('mdev').classList.remove('act')}
 function placeUnder(pop,anchor,alignRight){const r=anchor.getBoundingClientRect(),ar=app.getBoundingClientRect();pop.hidden=false;
   const w=pop.offsetWidth,h=pop.offsetHeight;let x=alignRight?r.right-w:r.left,y=r.bottom+10;
   if(y+h>ar.height-12)y=r.top-h-10;x=Math.max(12,Math.min(ar.width-w-12,x));pop.style.left=(x-ar.left)+'px';pop.style.top=(y-ar.top)+'px'}
@@ -1125,7 +1132,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-02 · 9';
+const VERSION='2026-12-02 · 10';
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
   const w=e.target.closest('.way');if(!w||w.dataset.way===playWay)return;playWay=w.dataset.way;store.set('cs-way',playWay);m.querySelectorAll('.way').forEach(x=>x.classList.toggle('on',x===w));

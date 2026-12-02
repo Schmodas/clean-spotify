@@ -403,6 +403,21 @@ input,textarea,[contenteditable="true"]{caret-color:auto}
 .rng .chip{font-size:calc(12.5px*var(--ts))}
 .fdisc .grooves{box-shadow:none!important}
 .fdisc{box-shadow:0 30px 80px rgba(0,0,0,.55)}
+/* kleines Fenster: Lautstärke über ein eigenes Fenster am Lautsprecher-Knopf */
+@media (max-width:900px){.vol{display:flex!important}.vol input{display:none!important}}
+.volpop{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 16px 10px 8px}
+.volpop[hidden]{display:none}
+.volpop .vmute{width:34px;height:34px;padding:0;justify-content:center;border-radius:50%;flex:none}
+.volpop .vmute svg{width:18px;height:18px}
+#vrange2{-webkit-appearance:none;appearance:none;width:150px;height:4px;border-radius:4px;cursor:pointer;background:linear-gradient(var(--ink),var(--ink)) 0/var(--v,70%) 100% no-repeat,rgba(255,255,255,.2)}
+#vrange2::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--ink)}
+#vrange2::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--ink)}
+/* Vollbild: Fenster oben weiter verschiebbar */
+@media (display-mode: window-controls-overlay){
+.fsp{app-region:drag;-webkit-app-region:drag}
+.fsp .fdisc,.fsp .fprog,.fsp .fctl,.fsp .lyr,.fsp .lnote,.fsp .finfo{app-region:no-drag;-webkit-app-region:no-drag}
+.volpop{app-region:no-drag;-webkit-app-region:no-drag}
+}
 </style>
 </head>
 <body>
@@ -494,6 +509,7 @@ input,textarea,[contenteditable="true"]{caret-color:auto}
   </aside>
 
   <!-- Geräte -->
+  <div class="pmenu volpop" id="volpop" hidden><button id="vmute" class="vmute"></button><input type="range" id="vrange2" min="0" max="100" value="70" aria-label="Lautstärke"></div>
   <div class="dpop" id="dpop" hidden>
     <div class="slabel">Abspielen auf</div>
     <div id="dlist"></div>
