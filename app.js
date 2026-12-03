@@ -287,7 +287,7 @@ function frame(t){
   const dt=Math.min(64,lastT?t-lastT:16.67);lastT=t;const L=r=>1-Math.pow(1-r,dt/16.67);
   if(pendingList)applyPending();
   if(fly&&fly.dir>0&&t-fly.t0>=fly.dur)finishFly();
-  tickPlay(dt);
+  try{tickPlay(dt)}catch(e){if(!frame.warned){console.error('Player-Fehler:',e);frame.warned=true}}
   if(switching){
     const dts=dt/1000,rem=Math.abs(target-pos);
     if(!swBrake&&rem<=SW_BR&&swV>.5){swBrake={p0:pos,dist:target-pos,t0:t,T:Math.max(.35,3*rem/swV)*1000}}
@@ -699,7 +699,7 @@ mbar.addEventListener('pointercancel',()=>mbar.classList.remove('drag'));
 $('mprev').addEventListener('click',prev);mplay.addEventListener('click',togglePause);$('mnext').addEventListener('click',next);
 $('mb15').addEventListener('click',()=>skipBy(-15));$('mf15').addEventListener('click',()=>skipBy(15));
 /* Neuer Song */
-function onTrack(){onPlay();syncLike();if(qpanel.classList.contains('show'))renderQ();lyUri=''}
+function onTrack(){lyLines=[];lyIdx=-1;lyUri='';try{fspSync()}catch(e){console.error(e)}onPlay();syncLike();if(qpanel.classList.contains('show'))renderQ();lyUri=''}
 /* Play/Pause oder Kontext geändert */
 function onPlay(){
   if(!playing)return;const p=playing;
@@ -710,7 +710,7 @@ function onPlay(){
   $('mb15').hidden=$('mf15').hidden=!p.episode;
   app.classList.toggle('playing',!p.paused);
   document.title=p.paused?'Clean Spotify':`${p.t} · ${p.a}`;
-  updProg();syncRows();syncSpin();fspSync();
+  try{fspSync()}catch(e){console.error(e)}updProg();syncRows();syncSpin();
 }
 function syncRows(){const it=list[openIdx];if(!it||!tl.querySelector('.rows'))return;const from=isPlayingFrom(it)||it.type==='album'||it.type==='show'||it.type==='artistprof';
   tl.querySelectorAll('.row').forEach(b=>{const t=it.tracks&&it.tracks[+b.dataset.t];b.classList.toggle('on',!!playing&&!!t&&from&&t.uri===playing.uri)});
@@ -923,7 +923,7 @@ function lyUpdate(){if(!lyLines.length||!playing)return;
   const box=$('lyr'),inner=lyIn(),act=idx>=0?L[idx].el:null;
   if(inner){const anchor=box.clientHeight/2-(act?act.offsetHeight/2:0),tgt=Math.round(anchor-(act?act.offsetTop:0));if(lyScroll===null||Math.abs(tgt-lyScroll)>=1){inner.style.transform=`translateY(${tgt}px)`;lyScroll=tgt}}
   if(idx>=0){const l=L[idx];if(l.pause){animateDots(l.dotsUI,l,pos);return}animateParts(l.fills,l.words,pos);animateParts(l.bgFills,l.bgWords,pos)}}
-function fspUpdate(){if(fsp.hidden||!playing)return;const d=playing.dur||1;$('ffill').style.width=(Math.min(1,playing.el/d)*100).toFixed(2)+'%';$('fcur').textContent=fmt(playing.el);$('fdur').textContent=fmt(d);lyUpdate()}
+function fspUpdate(){if(fsp.hidden||!playing)return;const d=playing.dur||1;$('ffill').style.width=(Math.min(1,playing.el/d)*100).toFixed(2)+'%';$('fcur').textContent=fmt(playing.el);$('fdur').textContent=fmt(d);try{lyUpdate()}catch(e){console.error('Lyrics-Fehler:',e);lyLines=[]}}
 let fspCover='';
 function fspSync(){if(fsp.hidden||!playing)return;const p=playing,c=p.coverL||p.cover;$('fbg').style.backgroundImage=`url("${c}")`;$('flabelimg').style.backgroundImage=`url("${c}")`;
   $('ftitle').textContent=p.t;$('fartist').textContent=[p.a,p.albumName].filter(Boolean).join(' · ');$('fplay').innerHTML=p.paused?ICON_PLAY:ICON_PAUSE;$('fspin').className='spin '+(p.paused?'paused':'playing');
@@ -1132,7 +1132,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-02 · 10';
+const VERSION='2026-12-03 · 11';
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
   const w=e.target.closest('.way');if(!w||w.dataset.way===playWay)return;playWay=w.dataset.way;store.set('cs-way',playWay);m.querySelectorAll('.way').forEach(x=>x.classList.toggle('on',x===w));
