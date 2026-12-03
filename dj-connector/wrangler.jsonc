@@ -1,0 +1,10 @@
+{
+  // Clean Spotify DJ: Spotify-Steuerung für Claude als Connector (MCP)
+  "name": "clean-spotify-dj",
+  "main": "src/index.js",
+  "compatibility_date": "2025-09-01",
+  "durable_objects": {
+    "bindings": [{ "name": "DJ", "class_name": "DjStore" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DjStore"] }]
+}
