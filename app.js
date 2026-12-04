@@ -1120,12 +1120,13 @@ function artistLoad(a){return async()=>{
   const [al,si,fe]=await Promise.all([get('album,compilation',50),get('single',50),get('appears_on',30)]);
   const seen=new Set(),uniq=arr=>arr.filter(Boolean).filter(x=>{const k=x.name.toLowerCase()+'|'+x.album_type;if(seen.has(k))return false;seen.add(k);return true}).map(fromAlbum);
   const A=uniq(al),S=uniq(si),F=uniq(fe.filter(x=>x&&x.album_type!=='compilation'));
-  const out=[profOf(a),...A];
+  const out=[profOf(a)];
+  if(A.length)out.push(divOf(a,'Alben',A.length),...A);
   if(S.length)out.push(divOf(a,'Singles',S.length),...S);
   if(F.length)out.push(divOf(a,'Features',F.length),...F);
   return out}}
 /* Trenner im Rad: nur ein Schriftzug wie „Singles“, lässt sich nicht öffnen */
-function divOf(a,name,n){return {id:'div-'+a.id+'-'+name,uri:'',type:'divider',divider:true,title:name,kind:'Abschnitt',artist:`${n} ${name==='Singles'?(n===1?'Single':'Singles'):(n===1?'Feature':'Features')} von ${a.title}`,cover:null}}
+function divOf(a,name,n){return {id:'div-'+a.id+'-'+name,uri:'',type:'divider',divider:true,title:name,kind:'Abschnitt',artist:`${n} ${n===1?{Alben:'Album',Singles:'Single',Features:'Feature'}[name]:name} von ${a.title}`,cover:null}}
 /* Profil-Cover eines Künstlers: öffnet wie ein Album, mit seinen beliebtesten Songs */
 function profOf(a){if(a.prof){a.prof.stats=a.stats;return a.prof}
   const p={id:'prof-'+a.id,uri:a.uri,type:'artistprof',title:a.title,artist:'Profil · Beliebte Songs',kind:'Profil',cover:a.cover,coverL:a.coverL,colors:a.colors,lum:a.lum,tracks:null,ref:a,stats:a.stats};
@@ -1161,7 +1162,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-04 · 16';
+const VERSION='2026-12-04 · 17';
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
   const w=e.target.closest('.way');if(!w||w.dataset.way===playWay)return;playWay=w.dataset.way;store.set('cs-way',playWay);m.querySelectorAll('.way').forEach(x=>x.classList.toggle('on',x===w));
