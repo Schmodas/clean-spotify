@@ -231,8 +231,8 @@ const scl=$('scl');let mixGoal=0,labelMix=0,labelGoal=0;
 /* =====================================================================
    Rad
    ===================================================================== */
-function mkCv(it,onClick){const e=document.createElement('div');e.className='cv'+(it.round?' round':'');e.style.opacity=0;e._v=0;e._it=it;e.style.width=e.style.height=G.base+'px';e.setAttribute('role','button');e.setAttribute('aria-label',it.title);e.addEventListener('click',onClick);wheel.appendChild(e);return e}
-function lazyBg(e){if(e._bg!==e._it.cover){e._bg=e._it.cover;e.style.backgroundImage=`url("${e._it.cover}")`}}
+function mkCv(it,onClick){const e=document.createElement('div');e.className='cv'+(it.round?' round':'');e.style.opacity=0;e._v=0;e._it=it;e.style.width=e.style.height=G.base+'px';e.setAttribute('role','button');e.setAttribute('aria-label',it.title);e.addEventListener('click',onClick);if(it.divider){e.classList.add('dv');e.innerHTML=`<span>${esc(it.title)}</span>`}wheel.appendChild(e);return e}
+function lazyBg(e){if(e._it.divider)return;if(e._bg!==e._it.cover){e._bg=e._it.cover;e.style.backgroundImage=`url("${e._it.cover}")`}}
 function setList(newList,spinIn,keep){
   els.forEach(e=>e.remove());list=newList;
   els=list.map((it,i)=>mkCv(it,()=>{if(i===openIdx&&state==='open')close();else if(i===openIdx&&state==='section')closeSection();else open(i)}));
@@ -338,7 +338,7 @@ function frame(t){
     e.style.transform=`translate3d(${(x-base/2).toFixed(1)}px,${(y-base/2).toFixed(1)}px,0) scale(${k.toFixed(3)})`;
   }
   const f2=clamp2(Math.round(pos2));if(state==='section'&&list2.length&&f2!==focus2){focus2=f2;const it=list2[f2],sec=list[openIdx];
-    flabel2.querySelector('.k').textContent=(sec&&sec.type!=='artist'&&sec.type!=='me'?sec.title+' · ':'')+it.kind;flabel2.querySelector('h1').textContent=it.title;flabel2.querySelector('.a').textContent=it.artist;setBg(it)}
+    flabel2.querySelector('.k').textContent=(sec&&sec.type!=='artist'&&sec.type!=='me'?sec.title+' · ':'')+it.kind;flabel2.querySelector('h1').textContent=it.title;flabel2.querySelector('.a').textContent=it.artist;flabel2.classList.toggle('dv',!!it.divider);if(!it.divider)setBg(it)}
   flabel2.style.opacity=(rMix*(1-Math.min(1,Math.abs(target2-pos2)*1.4)*.6)).toFixed(3);
   flabel2.style.transform=`translate(${((1-rMix)*G.base*.5).toFixed(1)}px,-50%)`;
   const f=clampT(Math.round(pos));if(!switching&&f!==focusIdx&&list.length&&state==='browse'){focusIdx=f;setFocus(f)}
@@ -510,7 +510,7 @@ async function openSection(i){
   setTimeout(()=>{busy=false},600);
 }
 function pick(j){
-  if(busy||state!=='section'||!list2[j])return;busy=true;target2=j;
+  if(busy||state!=='section'||!list2[j])return;if(list2[j].divider){target2=j;return}busy=true;target2=j;
   const it=list2[j];if(!it.tracks)ensureTracks(it).catch(()=>{}).then(()=>{if(list[openIdx]===it&&state==='open'){renderTl(it);if(tl.classList.contains('ready'))tl.classList.add('show')}});
   const wait=Math.abs(pos2-j)>.05?Math.min(650,220+Math.abs(pos2-j)*90):0;
   setTimeout(()=>{pos2=target2=j;state='secfly';rGoal=0;secFadeGoal=1;labelGoal=1;fly={j,t0:performance.now(),dur:780,dir:1}},wait);
@@ -1116,8 +1116,16 @@ function openEntity(ent){if(!ent)return;
 function artistLoad(a){return async()=>{
   if(!a.full){try{const full=await api(`/artists/${a.id}`);a.full=true;if(full.images&&full.images.length&&a.painted){a.cover=pickImg(full.images,300);a.coverL=pickImg(full.images,640);a.painted=false;a.colors=null;a.lum=null;refreshCover(a)}
     if(full.genres&&full.genres.length)a.stats=full.genres.slice(0,3).join(' · ');if(full.followers&&full.followers.total)a.stats=(a.stats?a.stats+' · ':'')+full.followers.total.toLocaleString('de-DE')+' Follower'}catch(e){}}
-  const r=await pages(`/artists/${a.id}/albums`,{include_groups:'album,single,compilation',limit:10},50);
-  const seen=new Set();return [profOf(a),...r.filter(Boolean).filter(x=>{const k=x.name.toLowerCase()+'|'+x.album_type;if(seen.has(k))return false;seen.add(k);return true}).map(fromAlbum)]}}
+  const get=(g,max)=>pages(`/artists/${a.id}/albums`,{include_groups:g,limit:10},max).catch(()=>[]);
+  const [al,si,fe]=await Promise.all([get('album,compilation',50),get('single',50),get('appears_on',30)]);
+  const seen=new Set(),uniq=arr=>arr.filter(Boolean).filter(x=>{const k=x.name.toLowerCase()+'|'+x.album_type;if(seen.has(k))return false;seen.add(k);return true}).map(fromAlbum);
+  const A=uniq(al),S=uniq(si),F=uniq(fe.filter(x=>x&&x.album_type!=='compilation'));
+  const out=[profOf(a),...A];
+  if(S.length)out.push(divOf(a,'Singles',S.length),...S);
+  if(F.length)out.push(divOf(a,'Features',F.length),...F);
+  return out}}
+/* Trenner im Rad: nur ein Schriftzug wie „Singles“, lässt sich nicht öffnen */
+function divOf(a,name,n){return {id:'div-'+a.id+'-'+name,uri:'',type:'divider',divider:true,title:name,kind:'Abschnitt',artist:`${n} ${name==='Singles'?(n===1?'Single':'Singles'):(n===1?'Feature':'Features')} von ${a.title}`,cover:null}}
 /* Profil-Cover eines Künstlers: öffnet wie ein Album, mit seinen beliebtesten Songs */
 function profOf(a){if(a.prof){a.prof.stats=a.stats;return a.prof}
   const p={id:'prof-'+a.id,uri:a.uri,type:'artistprof',title:a.title,artist:'Profil · Beliebte Songs',kind:'Profil',cover:a.cover,coverL:a.coverL,colors:a.colors,lum:a.lum,tracks:null,ref:a,stats:a.stats};
@@ -1153,7 +1161,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-04 · 15';
+const VERSION='2026-12-04 · 16';
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
   const w=e.target.closest('.way');if(!w||w.dataset.way===playWay)return;playWay=w.dataset.way;store.set('cs-way',playWay);m.querySelectorAll('.way').forEach(x=>x.classList.toggle('on',x===w));
