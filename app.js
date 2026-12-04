@@ -943,7 +943,16 @@ function closeFsp(){if(fspBusy||fsp.hidden)return;fspBusy=true;
   if(bgItem)setTheme(bgItem);
   setTimeout(()=>{fsp.hidden=true;fsp.classList.remove('out');fdiscEl.style.transition='none';fdiscEl.style.transform='';mdiscEl.style.visibility='';fspBusy=false},760)}
 let fsBig=!!store.get('cs-fsbig',false);fsp.classList.toggle('big',fsBig);
-function toggleFsMode(){fsBig=!fsBig;store.set('cs-fsbig',fsBig);fsp.classList.toggle('big',fsBig);$('fmode').setAttribute('aria-pressed',String(!fsBig));if(!fsBig)setTimeout(()=>{lyScroll=null;try{lyUpdate()}catch(e){}},750)}
+/* Umschalten mit Gleit-Animation: Lage und Größe vorher/nachher messen und die Teile vom alten zum neuen Platz fahren lassen */
+function toggleFsMode(){
+  const parts=[fdiscEl,...document.querySelectorAll('.fleft > :not(.fdisc)')];
+  const before=parts.map(el=>el.getBoundingClientRect());
+  fsBig=!fsBig;store.set('cs-fsbig',fsBig);fsp.classList.toggle('big',fsBig);
+  if(!fsp.hidden&&!fspBusy){const dur=1300,easing='cubic-bezier(.45,0,.2,1)';
+    parts.forEach((el,k)=>{const a=before[k],b=el.getBoundingClientRect();if(!b.width)return;
+      const dx=(a.left+a.width/2)-(b.left+b.width/2),dy=(a.top+a.height/2)-(b.top+b.height/2),sc=el===fdiscEl?a.width/b.width:1;
+      el.animate([{transform:`translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px) scale(${sc.toFixed(4)})`},{transform:'translate(0,0) scale(1)'}],{duration:dur,easing})})}
+$('fmode').setAttribute('aria-pressed',String(!fsBig));if(!fsBig)setTimeout(()=>{lyScroll=null;try{lyUpdate()}catch(e){}},50)}
 $('fmode').addEventListener('click',toggleFsMode);$('fmode').setAttribute('aria-pressed',String(!fsBig));
 document.addEventListener('keydown',e=>{if(fsp.hidden||e.target.tagName==='INPUT')return;if(e.key==='l'||e.key==='L'){e.preventDefault();toggleFsMode()}});
 mdiscEl.addEventListener('click',openFsp);mdiscEl.setAttribute('role','button');mdiscEl.setAttribute('title','Groß anzeigen');
@@ -1136,7 +1145,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-04 · 13';
+const VERSION='2026-12-04 · 14';
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
   const w=e.target.closest('.way');if(!w||w.dataset.way===playWay)return;playWay=w.dataset.way;store.set('cs-way',playWay);m.querySelectorAll('.way').forEach(x=>x.classList.toggle('on',x===w));

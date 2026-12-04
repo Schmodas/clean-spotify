@@ -419,8 +419,6 @@ input,textarea,[contenteditable="true"]{caret-color:auto}
 .volpop{app-region:no-drag;-webkit-app-region:no-drag}
 }
 /* Vollbild: zwischen Lyrics und großer Platte umschalten */
-.fmain{transition:grid-template-columns .7s cubic-bezier(.2,.8,.2,1),gap .7s cubic-bezier(.2,.8,.2,1)}
-.fdisc{transition:width .7s cubic-bezier(.2,.8,.2,1)}
 .fsp .lyr,.fsp .lnote{transition-property:opacity,transform;}
 .fsp.big .fmain{grid-template-columns:minmax(0,1fr) minmax(0,0fr);gap:0}
 .fsp.big .fdisc{width:min(62vh,46vw)}
@@ -432,6 +430,8 @@ input,textarea,[contenteditable="true"]{caret-color:auto}
 .fsp:not(.big) .fmode{background:rgba(255,255,255,.2)}
 @media (display-mode: window-controls-overlay){.fmode{app-region:no-drag;-webkit-app-region:no-drag}}
 @media (max-width:760px){.fmode{display:none}}
+.fsp.on.big .lyr,.fsp.on.big .lnote{transition:opacity .35s ease 0s!important}
+.fsp.on:not(.big) .lyr,.fsp.on:not(.big) .lnote{transition:opacity .6s ease .75s!important}
 </style>
 </head>
 <body>
