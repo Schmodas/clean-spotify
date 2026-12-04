@@ -564,7 +564,7 @@ function close(cb){
   if(!fromSec){setTimeout(()=>{mixGoal=0},D+650);setTimeout(()=>{labelGoal=0},D+1250)}
   setTimeout(()=>{tl.classList.remove('closing');rec.style.opacity=0;rec.style.transition='none';
     if(fromSec){restoreSection(cb);return}
-    state='browse';openIdx=-1;busy=false;$('keys').style.opacity=1;if(cb)cb()},D+1550);
+    state='browse';openIdx=-1;busy=false;$('keys').style.opacity=1;if(cb){entPrev=null;cb()}else if(entPrev){const pl=entPrev;entPrev=null;switchList(pl)}},D+1550);
 }
 
 /* =====================================================================
@@ -703,7 +703,9 @@ function onTrack(){lyLines=[];lyIdx=-1;lyUri='';try{fspSync()}catch(e){console.e
 /* Play/Pause oder Kontext geändert */
 function onPlay(){
   if(!playing)return;const p=playing;
-  $('mt').textContent=p.t;$('ma').textContent=[p.a,p.albumName].filter(Boolean).join(' · ');
+  $('mt').textContent=p.t;$('mt').classList.toggle('lnk',!!p.albumUri);
+  {const arts=(p.artists&&p.artists.length)?p.artists.map(a=>a.id?`<a class="lnk" data-artist="${esc(a.id)}">${esc(a.name)}</a>`:esc(a.name)).join(', '):esc(p.a||'');
+   $('ma').innerHTML=[arts,p.albumName?`<a class="lnk" data-album="1">${esc(p.albumName)}</a>`:''].filter(Boolean).join(' · ')}
   $('mlabel').style.backgroundImage=p.coverL||p.cover?`url("${p.coverL||p.cover}")`:'';
   mplay.innerHTML=p.paused?ICON_PLAY:ICON_PAUSE;mplay.setAttribute('aria-label',p.paused?'Abspielen':'Pause');
   $('mspin').className='spin '+(p.paused?'paused':'playing');mini.classList.add('show');
@@ -1129,6 +1131,12 @@ function paintProf(p){const a=p.ref;
     try{p.cover=c.toDataURL('image/jpeg',.88);p.coverL=a.coverL&&/^https?:/.test(a.coverL)?a.coverL:p.cover;p.colors=null;p.lum=null;measure(p,c);refreshCover(p)}catch(e){}};
   if(a.coverL&&/^https?:/.test(a.coverL))loadImg(a.coverL).then(draw).catch(()=>{});else draw(null)}
 function wireArtist(a){if(!a.load)a.load=artistLoad(a);return a}
+/* Klick im Player: Titel/Album öffnet das Album (bzw. den Podcast), Künstlername die Künstlerseite */
+async function openAlbumByUri(uri){if(!uri)return;let it=ITEMS.get(uri);
+  if(!it){const [,type,id]=uri.split(':');showLoad();try{it=type==='show'?fromShow(await api('/shows/'+id)):fromAlbum(await api('/albums/'+id))}catch(e){hideLoad();fail(e);return}hideLoad()}
+  if(state==='open'&&list[openIdx]===it)return;openEntity(it)}
+$('mt').addEventListener('click',()=>{if(playing&&playing.albumUri)openAlbumByUri(playing.albumUri)});
+$('ma').addEventListener('click',e=>{const a=e.target.closest('[data-artist],[data-album]');if(!a||!playing)return;if(a.dataset.artist)openArtistById(a.dataset.artist);else openAlbumByUri(playing.albumUri)});
 async function openArtistById(id){if(!id)return;let a=ITEMS.get('spotify:artist:'+id);
   if(!a){showLoad();try{a=fromArtist(await api(`/artists/${id}`));a.full=true}catch(e){hideLoad();fail(e);return}hideLoad()}
   openEntity(wireArtist(a))}
@@ -1145,7 +1153,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-04 · 14';
+const VERSION='2026-12-04 · 15';
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
   const w=e.target.closest('.way');if(!w||w.dataset.way===playWay)return;playWay=w.dataset.way;store.set('cs-way',playWay);m.querySelectorAll('.way').forEach(x=>x.classList.toggle('on',x===w));
