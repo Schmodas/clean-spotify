@@ -418,6 +418,20 @@ input,textarea,[contenteditable="true"]{caret-color:auto}
 .fsp .fdisc,.fsp .fprog,.fsp .fctl,.fsp .lyr,.fsp .lnote,.fsp .finfo{app-region:no-drag;-webkit-app-region:no-drag}
 .volpop{app-region:no-drag;-webkit-app-region:no-drag}
 }
+/* Vollbild: zwischen Lyrics und großer Platte umschalten */
+.fmain{transition:grid-template-columns .7s cubic-bezier(.2,.8,.2,1),gap .7s cubic-bezier(.2,.8,.2,1)}
+.fdisc{transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.fsp .lyr,.fsp .lnote{transition-property:opacity,transform;}
+.fsp.big .fmain{grid-template-columns:minmax(0,1fr) minmax(0,0fr);gap:0}
+.fsp.big .fdisc{width:min(62vh,46vw)}
+.fsp.big .lyr,.fsp.big .lnote{opacity:0!important;pointer-events:none}
+.fmode{position:absolute;z-index:3;right:max(24px,calc(env(safe-area-inset-right,0px) + 24px));bottom:max(22px,calc(env(safe-area-inset-bottom,0px) + 22px));display:flex;align-items:center;gap:8px;padding:9px 16px 9px 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.08);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);color:var(--ink);font-weight:600;font-size:13.5px;cursor:pointer;opacity:0;transition:opacity .45s ease .4s,background .2s}
+.fmode svg{width:18px;height:18px}
+.fmode:hover{background:rgba(255,255,255,.16)}
+.fsp.on .fmode{opacity:.9}.fsp.out .fmode{opacity:0;transition-delay:0s}
+.fsp:not(.big) .fmode{background:rgba(255,255,255,.2)}
+@media (display-mode: window-controls-overlay){.fmode{app-region:no-drag;-webkit-app-region:no-drag}}
+@media (max-width:760px){.fmode{display:none}}
 </style>
 </head>
 <body>
@@ -532,6 +546,7 @@ input,textarea,[contenteditable="true"]{caret-color:auto}
       </div>
       <div class="lyr" id="lyr"></div>
     </div>
+    <button class="fmode" id="fmode" title="Lyrics ein/aus (L)" aria-label="Lyrics ein- oder ausblenden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M4 11h14M4 16h8"/><path d="M19 15.5v4.2a1.8 1.8 0 1 1-1.8-1.8H19"/></svg><span>Lyrics</span></button>
     <div class="lnote" id="lnote">Lyrics kommen als Nächstes über Spicy Lyrics</div>
   </div>
 

@@ -942,6 +942,10 @@ function closeFsp(){if(fspBusy||fsp.hidden)return;fspBusy=true;
   fdiscEl.style.transition='transform .75s cubic-bezier(.5,0,.2,1)';fdiscEl.style.transform=discDelta();
   if(bgItem)setTheme(bgItem);
   setTimeout(()=>{fsp.hidden=true;fsp.classList.remove('out');fdiscEl.style.transition='none';fdiscEl.style.transform='';mdiscEl.style.visibility='';fspBusy=false},760)}
+let fsBig=!!store.get('cs-fsbig',false);fsp.classList.toggle('big',fsBig);
+function toggleFsMode(){fsBig=!fsBig;store.set('cs-fsbig',fsBig);fsp.classList.toggle('big',fsBig);$('fmode').setAttribute('aria-pressed',String(!fsBig));if(!fsBig)setTimeout(()=>{lyScroll=null;try{lyUpdate()}catch(e){}},750)}
+$('fmode').addEventListener('click',toggleFsMode);$('fmode').setAttribute('aria-pressed',String(!fsBig));
+document.addEventListener('keydown',e=>{if(fsp.hidden||e.target.tagName==='INPUT')return;if(e.key==='l'||e.key==='L'){e.preventDefault();toggleFsMode()}});
 mdiscEl.addEventListener('click',openFsp);mdiscEl.setAttribute('role','button');mdiscEl.setAttribute('title','Groß anzeigen');
 $('fclose').addEventListener('click',closeFsp);fdiscEl.addEventListener('click',closeFsp);fdiscEl.setAttribute('title','Zurück');
 $('fplay').addEventListener('click',togglePause);$('fnext').addEventListener('click',next);$('fprev').addEventListener('click',prev);
@@ -1132,7 +1136,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-03 · 12';
+const VERSION='2026-12-04 · 13';
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
   const w=e.target.closest('.way');if(!w||w.dataset.way===playWay)return;playWay=w.dataset.way;store.set('cs-way',playWay);m.querySelectorAll('.way').forEach(x=>x.classList.toggle('on',x===w));
