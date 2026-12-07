@@ -1064,7 +1064,7 @@ $('mshuf').addEventListener('click',async()=>{
   shufOn=!shufOn;syncShuf();hold(2000);try{await api('/me/player/shuffle',{method:'PUT',query:{state:shufOn}});toast(shufOn?'Zufallswiedergabe an':'Zufallswiedergabe aus')}catch(e){shufOn=!shufOn;syncShuf();holdUntil=0;fail(e)}});
 $('mrep').addEventListener('click',async()=>{const old=repMode;repMode=(repMode+1)%3;syncRep();hold(2000);try{await api('/me/player/repeat',{method:'PUT',query:{state:['off','context','track'][repMode]}});toast(['Wiederholen aus','Playlist/Album wiederholen','Song wiederholen'][repMode])}catch(e){repMode=old;syncRep();holdUntil=0;fail(e)}});
 const VOL_ICONS={0:'<path d="M11 5L6 9H3v6h3l5 4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6"/>',1:'<path d="M11 5L6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/>',2:'<path d="M11 5L6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18.5 6.5a7.5 7.5 0 0 1 0 11"/>'};
-function syncVol(){const v=volMuted?0:vol;$('mvol').innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${VOL_ICONS[v===0?0:v<50?1:2]}</svg>`;const r=$('vrange');r.value=v;r.style.setProperty('--v',v+'%');const r2=$('vrange2');if(r2){r2.value=v;r2.style.setProperty('--v',v+'%');$('vmute').innerHTML=$('mvol').innerHTML}}
+function syncVol(){const v=volMuted?0:vol;$('mvol').innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${VOL_ICONS[v===0?0:v<50?1:2]}</svg>`;const r=$('vrange');r.value=v;r.style.setProperty('--v',v+'%');$('vtrack').style.setProperty('--v',v+'%');const r2=$('vrange2');if(r2){r2.value=v;r2.style.setProperty('--v',v+'%');$('vmute').innerHTML=$('mvol').innerHTML}}
 function sendVol(){volAt=Date.now();clearTimeout(volT);volT=setTimeout(()=>{const v=volMuted?0:vol;store.set('cs-vol',vol);api('/me/player/volume',{method:'PUT',query:{volume_percent:v}}).catch(e=>{if(e.status!==404)fail(e)})},220)}
 $('vrange').addEventListener('input',e=>{vol=+e.target.value;volMuted=vol===0;syncVol();sendVol()});
 $('vrange').addEventListener('pointerdown',()=>{volBusy=true});addEventListener('pointerup',()=>{volBusy=false});
@@ -1073,6 +1073,32 @@ function toggleMute(){volMuted=!volMuted;if(!volMuted&&vol===0)vol=50;syncVol();
 $('mvol').addEventListener('click',e=>{if(!narrowVol()){toggleMute();return}e.stopPropagation();const vp=$('volpop');if(!vp.hidden){vp.hidden=true;return}closePops(vp);vp.hidden=false;
   const r=vp.getBoundingClientRect(),b=$('mvol').getBoundingClientRect(),ar=app.getBoundingClientRect();vp.style.left=Math.max(12,Math.min(ar.width-r.width-12,b.left+b.width/2-r.width/2-ar.left))+'px';vp.style.top=(b.top-ar.top-r.height-12)+'px'});
 $('vmute').addEventListener('click',e=>{e.stopPropagation();toggleMute()});
+/* Lautstärke-Beule: beim Drüberfahren wächst sie rund aus dem Player nach oben */
+const vb=$('vbulge'),vbPath=vb.querySelector('path'),vbSvg=vb.querySelector('svg'),vbIn=vb.querySelector('.vbin'),vtrack=$('vtrack');
+const VB={W:44,H:150,r:14,pad:14};let vbE=0,vbGoal=0,vbFrom=0,vbT0=0,vbRaf=null,vbHideT=null,vbDrag=false;
+function vbPlace(){const m=mini.getBoundingClientRect(),b=$('mvol').getBoundingClientRect(),a=app.getBoundingClientRect();const w=VB.W+2*VB.r,h=VB.H+VB.pad;
+  Object.assign(vb.style,{width:w+'px',height:h+'px',left:(b.left+b.width/2-a.left-w/2).toFixed(1)+'px',top:(m.top-a.top-h+1).toFixed(1)+'px'});vbSvg.setAttribute('width',w);vbSvg.setAttribute('height',h);
+  Object.assign(vtrack.style,{top:(VB.pad+22)+'px',height:(VB.H-22-20)+'px'})}
+function vbDraw(e){const {W,H,r,pad}=VB,h=H+pad,hc=Math.max(0,H*e),rr=Math.min(r,hc*.5),tr=Math.max(.01,Math.min(W/2,hc-rr)),yt=h-hc,f=n=>n.toFixed(2);
+  const open=`M${f(r-rr)} ${h}A${f(rr)} ${f(rr)} 0 0 0 ${r} ${f(h-rr)}L${r} ${f(yt+tr)}A${W/2} ${f(tr)} 0 0 1 ${r+W} ${f(yt+tr)}L${r+W} ${f(h-rr)}A${f(rr)} ${f(rr)} 0 0 0 ${f(r+W+rr)} ${h}`;
+  vb.style.clipPath=hc<.5?"path('M0 0Z')":`path('${open}Z')`;vbPath.setAttribute('d',hc<.5?'':open);
+  vbIn.style.opacity=Math.max(0,Math.min(1,(e-.5)/.4)).toFixed(3);vbIn.style.transform=`translateY(${(H*(1-Math.min(1,e))).toFixed(1)}px)`}
+function vbStep(t){const open=vbGoal>vbFrom,dur=open?460:280,p=Math.min(1,(t-vbT0)/dur);
+  const k=open?1+2.2*Math.pow(p-1,3)+1.2*Math.pow(p-1,2):p*p*p;/* auf: weich mit kleinem Nachfedern, zu: zügig */
+  vbE=vbFrom+(vbGoal-vbFrom)*k;vbDraw(vbE);
+  if(p<1)vbRaf=requestAnimationFrame(vbStep);else{vbRaf=null;vbE=vbGoal;vbDraw(vbE);if(!vbGoal)vb.classList.remove('on')}}
+function vbSet(g){clearTimeout(vbHideT);if(g===vbGoal)return;if(g){vbPlace();vb.classList.add('on')}vbFrom=vbE;vbGoal=g;vbT0=performance.now();if(!vbRaf)vbRaf=requestAnimationFrame(vbStep)}
+function vbLater(){clearTimeout(vbHideT);vbHideT=setTimeout(()=>{if(!vbDrag)vbSet(0)},260)}
+$('mvol').addEventListener('mouseenter',()=>{if(!narrowVol()&&mini.classList.contains('show'))vbSet(1)});
+$('mvol').addEventListener('mouseleave',vbLater);
+vb.addEventListener('mouseenter',()=>clearTimeout(vbHideT));vb.addEventListener('mouseleave',vbLater);
+function vbVal(y){const r=vtrack.getBoundingClientRect();return Math.round(Math.max(0,Math.min(1,(r.bottom-y)/r.height))*100)}
+function vbApply(v){vol=v;volMuted=v===0;syncVol();sendVol()}
+vb.addEventListener('pointerdown',e=>{if(vbGoal!==1)return;e.preventDefault();vb.setPointerCapture(e.pointerId);vbDrag=true;volBusy=true;vbApply(vbVal(e.clientY))});
+vb.addEventListener('pointermove',e=>{if(vbDrag)vbApply(vbVal(e.clientY))});
+const vbEnd=()=>{if(!vbDrag)return;vbDrag=false;volBusy=false;if(!vb.matches(':hover'))vbLater()};vb.addEventListener('pointerup',vbEnd);vb.addEventListener('pointercancel',vbEnd);
+[vb,$('mvol')].forEach(el=>el.addEventListener('wheel',e=>{if(narrowVol())return;e.preventDefault();e.stopPropagation();vbApply(Math.max(0,Math.min(100,(volMuted?0:vol)-Math.sign(e.deltaY)*5)))},{passive:false}));
+addEventListener('resize',()=>{if(vbGoal)vbPlace()});
 $('vrange2').addEventListener('input',e=>{vol=+e.target.value;volMuted=vol===0;syncVol();sendVol()});
 $('vrange2').addEventListener('pointerdown',()=>{volBusy=true});
 $('volpop').addEventListener('click',e=>e.stopPropagation());
@@ -1265,7 +1291,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-07 · 20';
+const VERSION='2026-12-07 · 21';
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
   const w=e.target.closest('.way');if(!w||w.dataset.way===playWay)return;playWay=w.dataset.way;store.set('cs-way',playWay);m.querySelectorAll('.way').forEach(x=>x.classList.toggle('on',x===w));

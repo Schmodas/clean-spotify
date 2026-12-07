@@ -188,8 +188,17 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-of
 .rep em{display:none;position:absolute;top:5px;right:5px;font-style:normal;font-size:9px;font-weight:800;line-height:1}
 .rep.one em{display:block}
 .vol{display:flex;align-items:center}
-.vol input{width:0;opacity:0;margin:0;transition:width .3s ease,opacity .25s,margin .3s;accent-color:var(--ink);cursor:pointer}
-.vol:hover input,.vol:focus-within input{width:90px;opacity:1;margin:0 8px 0 2px}
+.vol input{display:none}
+/* Lautstärke als „Beule“: wächst rund aus dem Player nach oben, gleiches Glas wie der Player */
+.vbulge{position:absolute;z-index:43;left:0;top:0;pointer-events:none;background:var(--veil);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);clip-path:path('M0 0Z');touch-action:none}
+.vbulge.on{pointer-events:auto}
+.vbulge svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.vbulge svg path{fill:none;stroke:var(--line);stroke-width:1}
+.vbin{position:absolute;inset:0;opacity:0}
+.vtrack{position:absolute;left:50%;width:4px;border-radius:4px;background:rgba(255,255,255,.2);transform:translateX(-50%);cursor:pointer}
+.vtrack i{position:absolute;left:0;right:0;bottom:0;height:var(--v,70%);background:var(--ink);border-radius:4px}
+.vtrack b{position:absolute;left:50%;bottom:var(--v,70%);width:13px;height:13px;border-radius:50%;background:var(--ink);transform:translate(-50%,50%);box-shadow:0 1px 6px rgba(0,0,0,.3)}
+.vtrack::before{content:"";position:absolute;inset:-6px -16px}
 #vrange{-webkit-appearance:none;appearance:none;height:4px;border-radius:4px;background:linear-gradient(var(--ink),var(--ink)) 0/var(--v,70%) 100% no-repeat,rgba(255,255,255,.2)}
 #vrange::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--ink)}
 #vrange::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--ink)}
@@ -477,6 +486,7 @@ input,textarea,[contenteditable="true"]{caret-color:auto}
     <div class="sub" id="sub"></div>
   </div>
 
+  <div class="vbulge" id="vbulge" aria-hidden="true"><svg><path/></svg><div class="vbin"><div class="vtrack" id="vtrack"><i></i><b></b></div></div></div>
   <div class="mini" id="mini">
     <div class="mdisc"><div class="spin" id="mspin" style="position:absolute;inset:0"><i id="mlabel"></i></div></div>
     <div class="mmid">
