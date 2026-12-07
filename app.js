@@ -686,7 +686,7 @@ async function play(it,i,opts={}){
 let SOLO=null;
 const soloSame=(t,s)=>!!t&&!!s&&(t.uri===s.uri||(String(t.t).toLowerCase()===String(s.tr.t).toLowerCase()&&mainArtist(t)===mainArtist(s.tr)));
 function soloEnded(force){const s=SOLO;if(!s||s.done||!soloSame(playing,s))return;
-  const atEnd=force||(playing.endAsk&&Date.now()-playing.endAsk<20000)||(playing.dur&&playing.el>=playing.dur-8);if(!atEnd)return;s.done=true;soloRadio(s.tr)}
+  const atEnd=force||(playing.dur&&(s.maxEl||0)>=playing.dur-10)||(playing.endAsk&&Date.now()-playing.endAsk<30000);if(!atEnd)return;s.done=true;soloRadio(s.tr)}
 async function soloRadio(tr){
   const arts=(tr.artists||[]).filter(a=>a.id).slice(0,3);if(!arts.length)return;
   const found=[],seen=new Set([tr.uri]),names=new Set([String(tr.t).toLowerCase()]);
@@ -741,7 +741,7 @@ async function togglePause(){
 async function cmd(path,method,query){try{await api(path,{method,query})}catch(e){fail(e)}pollSoon(500)}
 function next(){if(!playing)return;cmd('/me/player/next','POST')}
 function prev(){if(!playing)return;if(playing.el>3){seekTo(0);return}cmd('/me/player/previous','POST')}
-function seekTo(sec){if(!playing)return;playing.el=Math.max(0,Math.min(playing.dur-.5,sec));updProg();hold(1500);api('/me/player/seek',{method:'PUT',query:{position_ms:Math.round(playing.el*1000)}}).catch(fail)}
+function seekTo(sec){if(!playing)return;playing.el=Math.max(0,Math.min(playing.dur-.5,sec));if(SOLO)SOLO.maxEl=playing.el;updProg();hold(1500);api('/me/player/seek',{method:'PUT',query:{position_ms:Math.round(playing.el*1000)}}).catch(fail)}
 function skipBy(s){if(playing)seekTo(playing.el+s)}
 
 /* Abfragen, was gerade läuft (die Spotify-App kann ja auch selbst bedient werden) */
@@ -762,8 +762,11 @@ function applyState(s){
   /* erst löschen, wenn der Song schon mal lief (die Spotify-App meldet kurz nach dem Start oft noch den alten Song) */
   if(SOLO&&!soloSame(tr,SOLO)){if(SOLO.seen||Date.now()-SOLO.t0>15000)SOLO=null}
   else if(SOLO)SOLO.seen=true;
-  if(SOLO&&same&&!s.is_playing&&!playing.paused){/* lief eben noch und steht jetzt: am Ende (oder auf 0 zurückgesprungen) */
-    const was=playing.el,now=(s.progress_ms||0)/1000;if(was>=playing.dur-8||(now<2&&was>20))soloEnded(true)}
+  /* Songende erkennen: der Song war schon (fast) am Ende und steht jetzt auf 0 oder ganz hinten.
+     Die Spotify-App meldet dabei oft erst „läuft, 0:00“ und danach „Pause“, deshalb merken wir uns die weiteste Stelle. */
+  if(SOLO&&same){const now=(s.progress_ms||0)/1000,d=playing.dur||(s.item.duration_ms||0)/1000;
+    if(s.is_playing||now>(SOLO.maxEl||0))SOLO.maxEl=Math.max(SOLO.maxEl||0,now,playing.paused?0:playing.el);
+    if(!s.is_playing&&d&&(SOLO.maxEl||0)>=d-10&&(now<2||now>=d-3))soloEnded(true)}
   if(!same){playing={...tr,dur:(s.item.duration_ms||0)/1000,el,paused,ctx,coverL:tr.coverL||tr.cover};if(s.item.type==='episode'){playing.cover=pickImg(s.item.images||s.item.show.images,300);playing.coverL=pickImg(s.item.images||s.item.show.images,640)}onTrack()}
   else{const pc=playing.paused!==paused||playing.ctx!==ctx;playing.paused=paused;playing.ctx=ctx;
     if(!mbar.classList.contains('drag')&&Math.abs(playing.el-el)>.8)playing.el=el;if(pc)onPlay()}
@@ -772,7 +775,7 @@ function applyState(s){
   if(s.device&&s.device.volume_percent!=null&&!volBusy&&Date.now()-volAt>3000){const v=s.device.volume_percent;if(v!==(volMuted?0:vol)){if(v===0)volMuted=true;else{vol=v;volMuted=false}syncVol()}}
   $('mvol').hidden=$('vrange').hidden=!!(s.device&&s.device.supports_volume===false);
 }
-function tickPlay(dt){logTick(dt);if(!playing||playing.paused||mbar.classList.contains('drag'))return;playing.el+=dt/1000;if(playing.el>=playing.dur){playing.el=playing.dur;if(!playing.endAsk||Date.now()-playing.endAsk>1000){playing.endAsk=Date.now();pollSoon(250)}}updProg()}
+function tickPlay(dt){logTick(dt);if(!playing||playing.paused||mbar.classList.contains('drag'))return;playing.el+=dt/1000;if(SOLO&&!SOLO.done&&playing.uri&&soloSame(playing,SOLO))SOLO.maxEl=Math.max(SOLO.maxEl||0,Math.min(playing.el,playing.dur||0));if(playing.el>=playing.dur){playing.el=playing.dur;if(!playing.endAsk||Date.now()-playing.endAsk>1000){playing.endAsk=Date.now();pollSoon(250)}}updProg()}
 function updProg(){if(!playing)return;const d=playing.dur||1,p=Math.min(1,playing.el/d);$('mfill').style.width=(p*100).toFixed(2)+'%';$('mknob').style.left=(p*100).toFixed(2)+'%';$('mcur').textContent=fmt(playing.el);$('mdur').textContent=fmt(d);fspUpdate()}
 function seekX(x){const r=mbar.getBoundingClientRect();return Math.max(0,Math.min(1,(x-r.left)/r.width))*(playing?playing.dur:0)}
 mbar.addEventListener('pointerdown',e=>{if(!playing)return;mbar.setPointerCapture(e.pointerId);mbar.classList.add('drag');playing.el=seekX(e.clientX);updProg()});
@@ -1291,7 +1294,8 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-07 · 21';
+const VERSION='2026-12-07 · 22';
+$('pver').textContent='Clean Spotify · Version '+VERSION.split('·').pop().trim();
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
   const w=e.target.closest('.way');if(!w||w.dataset.way===playWay)return;playWay=w.dataset.way;store.set('cs-way',playWay);m.querySelectorAll('.way').forEach(x=>x.classList.toggle('on',x===w));
