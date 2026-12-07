@@ -232,15 +232,18 @@ function placeTl(mode){const b=mode==='prof'&&G.tlProf?G.tlProf:G.tlOpen;if(!b)r
 let profTl=null,profJ=-1;
 function openProf(j,instant){const p=list2[j];if(!p||!G.tlProf){return}
   if(!instant)busy=true;profTl=p;profJ=j;
-  {let k=j+1;while(list2[k]&&list2[k].divider)k++;target2=list2[k]?k:j}secFadeGoal=1;labelGoal=1;back.classList.add('show');
+  /* erst fährt das Profil nach links, danach rücken die Alben hoch */
+  {let k=j+1;while(list2[k]&&list2[k].divider)k++;if(list2[k]){if(instant)target2=k;else setTimeout(()=>{if(profTl===p&&state==='section')target2=k},720)}}secFadeGoal=1;labelGoal=1;back.classList.add('show');
   if(instant){secFade=1;fly=null}else fly={j,t0:performance.now(),dur:780,dir:1,prof:true};
   placeTl('prof');tl.classList.remove('closing','show','ready');renderTl(p);
   setTimeout(()=>{if(profTl===p&&state==='section'){tl.classList.add('show','ready');updSbar()}if(!instant)busy=false},instant?820:650);
-  if(!p.tracks)ensureTracks(p).catch(()=>{}).then(()=>{if(profTl===p&&state==='section'){renderTl(p);tl.classList.add('show','ready')}});
+  const showAt=Date.now()+(instant?820:650);
+  if(!p.tracks)ensureTracks(p).catch(()=>{}).then(()=>{if(profTl===p&&state==='section'){renderTl(p);if(Date.now()>=showAt)tl.classList.add('show','ready')}});
   setTimeout(()=>{if(profTl===p)profAll(p).catch(()=>{})},1200)}
 function closeProf(){if(!profTl||busy)return;busy=true;const s=list[openIdx];tl.classList.remove('show','ready');
-  fly={j:profJ,t0:performance.now()+150,dur:780,dir:-1,prof:true};target2=profJ;profJ=-1;secFadeGoal=0;labelGoal=(s&&s.round&&!G.compact)?0:1;focus2=-1;
-  setTimeout(()=>{profTl=null;profJ=-1;busy=false},950)}
+  /* umgekehrt: erst rückt das Rad zurück, dann fährt das Profil wieder rein */
+  fly={j:profJ,t0:performance.now()+600,dur:780,dir:-1,prof:true};target2=profJ;profJ=-1;secFadeGoal=0;labelGoal=(s&&s.round&&!G.compact)?0:1;focus2=-1;
+  setTimeout(()=>{profTl=null;profJ=-1;busy=false},1420)}
 function dropProf(){profTl=null;profJ=-1;if(fly&&fly.prof)fly=null}
 function startTransform(){return `translate(${G.cx+G.R-G.recCx}px,${G.cy-G.recCy}px)`}
 function startScale(){return `scale(${G.base/G.recSize})`}
@@ -310,7 +313,7 @@ function frame(t){
     const dts=dt/1000,rem=Math.abs(target-pos);
     if(!swBrake&&rem<=SW_BR&&swV>.5){swBrake={p0:pos,dist:target-pos,t0:t,T:Math.max(.35,3*rem/swV)*1000}}
     if(swBrake){const u=Math.min(1,(t-swBrake.t0)/swBrake.T);pos=swBrake.p0+swBrake.dist*(1-Math.pow(1-u,3));if(u>=1)pos=target}
-    else{swV=Math.min(swV+SW_ACC*dts,SW_MAX);pos+=Math.sign(target-pos)*Math.min(rem,swV*dts)}
+    else{swV=Math.min(swV+swAcc*dts,swMax);pos+=Math.sign(target-pos)*Math.min(rem,swV*dts)}
     if(Math.abs(target-pos)<.001){swBrake=null;els.forEach(e=>e.remove());els=[];vix=null;setList(swNext,false);pos=target=0;switching=false;labelGoal=0;if(swCb){const c=swCb;swCb=null;setTimeout(c,120)}}
   }else{pos+=(target-pos)*L(dragging?.3:.085);if(Math.abs(target-pos)<.0004)pos=target}
   pos2+=(target2-pos2)*L(dragging?.3:.085);if(Math.abs(target2-pos2)<.0004)pos2=target2;
@@ -661,7 +664,7 @@ async function play(it,i,opts={}){
   if(opts.shuffle&&it.type!=='artist'&&await playMix(it))return;
   if(!opts.keepMix)MIX=null;
   const tr=it.tracks&&it.tracks[i];let body;
-  if(it.type==='song'){const s=it.song;body=s.episode&&s.albumUri?{context_uri:s.albumUri,offset:{uri:s.uri}}:{uris:[s.uri]};if(!s.episode)SOLO={uri:s.uri,tr:s}}
+  if(it.type==='song'){const s=it.song;body=s.episode&&s.albumUri?{context_uri:s.albumUri,offset:{uri:s.uri}}:{uris:[s.uri]};if(!s.episode)SOLO={uri:s.uri,tr:s,t0:Date.now()}}
   else if(it.type==='artist')body={context_uri:it.uri};
   else if(it.type==='stats'||it.type==='forgot'){const us=it.tracks.filter(x=>!x.local).map(x=>x.uri);body={uris:us,offset:{position:Math.max(0,us.indexOf(tr&&tr.uri))}};MIX={it,src:it.uri,set:new Set(us),shuffled:false}}
   else{body={context_uri:ctxFor(it)};if(!opts.shuffle){if(tr&&!tr.local)body.offset={uri:tr.uri};else if(i>0)body.offset={position:i}}}
@@ -681,7 +684,8 @@ async function play(it,i,opts={}){
 /* Einzelner Song aus der Suche: nur der Song. Spielt Spotify danach nichts selbst weiter (Autoplay),
    startet die App ein eigenes Radio mit passenden Songs (gleicher Künstler, Feature-Gäste, gleiches Genre). */
 let SOLO=null;
-function soloEnded(force){const s=SOLO;if(!s||s.done||!playing||playing.uri!==s.uri)return;
+const soloSame=(t,s)=>!!t&&!!s&&(t.uri===s.uri||(String(t.t).toLowerCase()===String(s.tr.t).toLowerCase()&&mainArtist(t)===mainArtist(s.tr)));
+function soloEnded(force){const s=SOLO;if(!s||s.done||!soloSame(playing,s))return;
   const atEnd=force||(playing.endAsk&&Date.now()-playing.endAsk<20000)||(playing.dur&&playing.el>=playing.dur-8);if(!atEnd)return;s.done=true;soloRadio(s.tr)}
 async function soloRadio(tr){
   const arts=(tr.artists||[]).filter(a=>a.id).slice(0,3);if(!arts.length)return;
@@ -692,8 +696,8 @@ async function soloRadio(tr){
   const jobs=[q(`artist:"${arts[0].name}"`,0),q(`artist:"${arts[0].name}"`,10),...arts.slice(1).map(a=>q(`artist:"${a.name}"`,0)),...genres.slice(0,3).flatMap(g=>[q(`genre:"${g}"`,0),q(`genre:"${g}"`,10)])];
   const res=await Promise.all(jobs);
   res.forEach((items,k)=>add(items,k<2?6:8));
-  if(!playing||playing.uri!==tr.uri||!playing.paused)return;/* inzwischen läuft schon etwas anderes */
-  const mix=smartShuffle(found).slice(0,40);if(!mix.length)return;
+  if(!playing||!soloSame(playing,{uri:tr.uri,tr})||!playing.paused)return;/* inzwischen läuft schon etwas anderes */
+  const mix=smartShuffle(found).slice(0,40);if(!mix.length){toast('Keine passenden Songs gefunden');return}
   MIX={it:null,src:'radio:'+tr.uri,set:new Set(mix.map(t=>t.uri)),shuffled:false};
   const f=mix[0];playing={...f,dur:f.s,el:0,paused:false,ctx:null,coverL:f.coverL||f.cover};onTrack();hold(2500);
   try{await playReq({uris:mix.map(t=>t.uri)});toast('Weiter mit passenden Songs')}catch(e){holdUntil=0;fail(e)}
@@ -755,8 +759,10 @@ function applyState(s){
   const tr=trackOf(s.item);if(!tr)return;
   const el=(s.progress_ms||0)/1000,paused=!s.is_playing,ctx=s.context&&s.context.uri||null;
   const same=playing&&playing.uri===tr.uri;
-  if(SOLO&&tr.uri!==SOLO.uri)SOLO=null;
-  else if(SOLO&&same&&!s.is_playing&&!playing.paused){/* lief eben noch und steht jetzt: am Ende (oder auf 0 zurückgesprungen) */
+  /* erst löschen, wenn der Song schon mal lief (die Spotify-App meldet kurz nach dem Start oft noch den alten Song) */
+  if(SOLO&&!soloSame(tr,SOLO)){if(SOLO.seen||Date.now()-SOLO.t0>15000)SOLO=null}
+  else if(SOLO)SOLO.seen=true;
+  if(SOLO&&same&&!s.is_playing&&!playing.paused){/* lief eben noch und steht jetzt: am Ende (oder auf 0 zurückgesprungen) */
     const was=playing.el,now=(s.progress_ms||0)/1000;if(was>=playing.dur-8||(now<2&&was>20))soloEnded(true)}
   if(!same){playing={...tr,dur:(s.item.duration_ms||0)/1000,el,paused,ctx,coverL:tr.coverL||tr.cover};if(s.item.type==='episode'){playing.cover=pickImg(s.item.images||s.item.show.images,300);playing.coverL=pickImg(s.item.images||s.item.show.images,640)}onTrack()}
   else{const pc=playing.paused!==paused||playing.ctx!==ctx;playing.paused=paused;playing.ctx=ctx;
@@ -1108,7 +1114,7 @@ function renderSub(){
   else sub.innerHTML='';
 }
 let switching=false,swV=0,swNext=null,vix=null,swBrake=null;
-const SW_MAX=6.5,SW_ACC=12,SW_BR=1,SW_GAP=6;
+const SW_MAX=6.5,SW_ACC=12,SW_BR=1,SW_GAP=6;let swMax=SW_MAX,swAcc=SW_ACC;
 function switchList(nl){
   if(switching)return;
   if(!list.length){setList(nl,true);if(swCb){const c=swCb;swCb=null;setTimeout(c,500)}return}
@@ -1118,6 +1124,8 @@ function switchList(nl){
   const newEls=part.map(it=>{const e=document.createElement('div');e.className='cv'+(it.round?' round':'');e.style.opacity=0;e._v=0;e._it=it;e.style.width=e.style.height=G.base+'px';wheel.appendChild(e);return e});
   if(nearStart){part.forEach((_,i)=>vix.push(i-(K+1)-SW_GAP));target=-(K+1)-SW_GAP}
   else{part.forEach((_,i)=>vix.push(n-1+SW_GAP+i));target=n-1+SW_GAP}
+  /* weiter Weg = schneller: nie viel länger als gut eine Sekunde, kurze Wege wie bisher */
+  {const dist=Math.abs(target-pos);swMax=Math.max(SW_MAX,dist/1.0);swAcc=Math.max(SW_ACC,swMax*2.2)}
   els=els.concat(newEls);
 }
 /* Reiterwechsel oben: nur Rad = volle Animation, Platte draußen oder Künstlerseite = schneller,
@@ -1257,7 +1265,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-07 · 19';
+const VERSION='2026-12-07 · 20';
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
   const w=e.target.closest('.way');if(!w||w.dataset.way===playWay)return;playWay=w.dataset.way;store.set('cs-way',playWay);m.querySelectorAll('.way').forEach(x=>x.classList.toggle('on',x===w));
