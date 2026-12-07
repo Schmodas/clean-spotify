@@ -191,6 +191,11 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-of
 .vol input{display:none}
 .pver{padding:6px 12px 8px;font-size:11.5px;color:var(--ink-faint);font-weight:600;letter-spacing:.02em}
 /* Lautstärke als „Beule“: wächst rund aus dem Player nach oben, gleiches Glas wie der Player */
+.mini{border-color:transparent}
+/* Rand des Players als eigene Ebene, damit er dort, wo die Beule herauswächst, eine Lücke haben kann */
+.mini::before{content:"";position:absolute;inset:-1px;border-radius:inherit;border:1px solid var(--line);pointer-events:none;
+  -webkit-mask:linear-gradient(to right,#000 var(--g1,0px),transparent var(--g1,0px),transparent var(--g2,0px),#000 var(--g2,0px)),linear-gradient(#0000 0 3px,#000 3px);-webkit-mask-composite:source-over;
+  mask:linear-gradient(to right,#000 var(--g1,0px),transparent var(--g1,0px),transparent var(--g2,0px),#000 var(--g2,0px)),linear-gradient(#0000 0 3px,#000 3px);mask-composite:add}
 .vbulge{position:absolute;z-index:43;left:0;top:0;pointer-events:none;background:var(--veil);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);clip-path:path('M0 0Z');touch-action:none}
 .vbulge.on{pointer-events:auto}
 .vbulge svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
@@ -585,6 +590,6 @@ input,textarea,[contenteditable="true"]{caret-color:auto}
   </div>
   <div class="glow"></div>
 </div>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>

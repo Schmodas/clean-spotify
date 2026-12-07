@@ -664,7 +664,7 @@ async function play(it,i,opts={}){
   if(opts.shuffle&&it.type!=='artist'&&await playMix(it))return;
   if(!opts.keepMix)MIX=null;
   const tr=it.tracks&&it.tracks[i];let body;
-  if(it.type==='song'){const s=it.song;body=s.episode&&s.albumUri?{context_uri:s.albumUri,offset:{uri:s.uri}}:{uris:[s.uri]};if(!s.episode)SOLO={uri:s.uri,tr:s,t0:Date.now()}}
+  if(it.type==='song'){const s=it.song;body=s.episode&&s.albumUri?{context_uri:s.albumUri,offset:{uri:s.uri}}:{uris:[s.uri]};if(!s.episode){SOLO={uri:s.uri,tr:s,t0:Date.now()};setTimeout(()=>solodbg('einzelner Song, danach kommen passende'),1500)}}
   else if(it.type==='artist')body={context_uri:it.uri};
   else if(it.type==='stats'||it.type==='forgot'){const us=it.tracks.filter(x=>!x.local).map(x=>x.uri);body={uris:us,offset:{position:Math.max(0,us.indexOf(tr&&tr.uri))}};MIX={it,src:it.uri,set:new Set(us),shuffled:false}}
   else{body={context_uri:ctxFor(it)};if(!opts.shuffle){if(tr&&!tr.local)body.offset={uri:tr.uri};else if(i>0)body.offset={position:i}}}
@@ -683,12 +683,15 @@ async function play(it,i,opts={}){
 }
 /* Einzelner Song aus der Suche: nur der Song. Spielt Spotify danach nichts selbst weiter (Autoplay),
    startet die App ein eigenes Radio mit passenden Songs (gleicher Künstler, Feature-Gäste, gleiches Genre). */
-let SOLO=null;
+let SOLO=null,SOLO_SKIP=false;
 const soloSame=(t,s)=>!!t&&!!s&&(t.uri===s.uri||(String(t.t).toLowerCase()===String(s.tr.t).toLowerCase()&&mainArtist(t)===mainArtist(s.tr)));
 function soloEnded(force){const s=SOLO;if(!s||s.done||!soloSame(playing,s))return;
   const atEnd=force||(playing.dur&&(s.maxEl||0)>=playing.dur-10)||(playing.endAsk&&Date.now()-playing.endAsk<30000);if(!atEnd)return;s.done=true;soloRadio(s.tr)}
-async function soloRadio(tr){
-  const arts=(tr.artists||[]).filter(a=>a.id).slice(0,3);if(!arts.length)return;
+/* vorübergehend: kurze Hinweise, damit wir sehen, wie weit das Weiterspielen kommt */
+const solodbg=m=>{console.log('[Radio]',m);toast('Radio: '+m)};
+async function soloRadio(tr){try{await soloRadio2(tr)}catch(e){solodbg('Fehler '+(e&&e.message||e))}}
+async function soloRadio2(tr){solodbg('Songende erkannt, suche passende Songs …');
+  const arts=(tr.artists||[]).filter(a=>a.id).slice(0,3);if(!arts.length){solodbg('kein Künstler am Song');return}
   const found=[],seen=new Set([tr.uri]),names=new Set([String(tr.t).toLowerCase()]);
   const add=(items,max)=>{let n=0;for(const t of items||[]){if(!t||!t.uri||seen.has(t.uri))continue;const k=t.name.toLowerCase().replace(/\s*[-(].*$/,'');if(names.has(k))continue;seen.add(t.uri);names.add(k);found.push(trackOf(t));if(++n>=max)break}};
   const q=async(query,off)=>{try{const r=await api('/search',{query:{q:query,type:'track',limit:10,offset:off||0}});return (r.tracks&&r.tracks.items)||[]}catch(e){return []}};
@@ -696,7 +699,7 @@ async function soloRadio(tr){
   const jobs=[q(`artist:"${arts[0].name}"`,0),q(`artist:"${arts[0].name}"`,10),...arts.slice(1).map(a=>q(`artist:"${a.name}"`,0)),...genres.slice(0,3).flatMap(g=>[q(`genre:"${g}"`,0),q(`genre:"${g}"`,10)])];
   const res=await Promise.all(jobs);
   res.forEach((items,k)=>add(items,k<2?6:8));
-  if(!playing||!soloSame(playing,{uri:tr.uri,tr})||!playing.paused)return;/* inzwischen läuft schon etwas anderes */
+  if(!playing||!soloSame(playing,{uri:tr.uri,tr})||(!playing.paused&&!SOLO_SKIP)){solodbg('abgebrochen, es läuft schon etwas anderes');return}SOLO_SKIP=false;
   const mix=smartShuffle(found).slice(0,40);if(!mix.length){toast('Keine passenden Songs gefunden');return}
   MIX={it:null,src:'radio:'+tr.uri,set:new Set(mix.map(t=>t.uri)),shuffled:false};
   const f=mix[0];playing={...f,dur:f.s,el:0,paused:false,ctx:null,coverL:f.coverL||f.cover};onTrack();hold(2500);
@@ -739,7 +742,9 @@ async function togglePause(){
   pollSoon(900);
 }
 async function cmd(path,method,query){try{await api(path,{method,query})}catch(e){fail(e)}pollSoon(500)}
-function next(){if(!playing)return;cmd('/me/player/next','POST')}
+function next(){if(!playing)return;
+  if(SOLO&&!SOLO.done&&soloSame(playing,SOLO)){SOLO.done=true;SOLO_SKIP=true;soloRadio(SOLO.tr);return}/* einzelner Song: „Weiter“ startet gleich passende Songs */
+  cmd('/me/player/next','POST')}
 function prev(){if(!playing)return;if(playing.el>3){seekTo(0);return}cmd('/me/player/previous','POST')}
 function seekTo(sec){if(!playing)return;playing.el=Math.max(0,Math.min(playing.dur-.5,sec));if(SOLO)SOLO.maxEl=playing.el;updProg();hold(1500);api('/me/player/seek',{method:'PUT',query:{position_ms:Math.round(playing.el*1000)}}).catch(fail)}
 function skipBy(s){if(playing)seekTo(playing.el+s)}
@@ -760,7 +765,7 @@ function applyState(s){
   const el=(s.progress_ms||0)/1000,paused=!s.is_playing,ctx=s.context&&s.context.uri||null;
   const same=playing&&playing.uri===tr.uri;
   /* erst löschen, wenn der Song schon mal lief (die Spotify-App meldet kurz nach dem Start oft noch den alten Song) */
-  if(SOLO&&!soloSame(tr,SOLO)){if(SOLO.seen||Date.now()-SOLO.t0>15000)SOLO=null}
+  if(SOLO&&!soloSame(tr,SOLO)){if(SOLO.seen||Date.now()-SOLO.t0>15000){if(!SOLO.done)solodbg('beendet, anderer Song: '+tr.t);SOLO=null}}
   else if(SOLO)SOLO.seen=true;
   /* Songende erkennen: der Song war schon (fast) am Ende und steht jetzt auf 0 oder ganz hinten.
      Die Spotify-App meldet dabei oft erst „läuft, 0:00“ und danach „Pause“, deshalb merken wir uns die weiteste Stelle. */
@@ -1080,14 +1085,15 @@ $('vmute').addEventListener('click',e=>{e.stopPropagation();toggleMute()});
 const vb=$('vbulge'),vbPath=vb.querySelector('path'),vbSvg=vb.querySelector('svg'),vbIn=vb.querySelector('.vbin'),vtrack=$('vtrack');
 const VB={W:44,H:150,r:14,pad:14};let vbE=0,vbGoal=0,vbFrom=0,vbT0=0,vbRaf=null,vbHideT=null,vbDrag=false;
 function vbPlace(){const m=mini.getBoundingClientRect(),b=$('mvol').getBoundingClientRect(),a=app.getBoundingClientRect();const w=VB.W+2*VB.r,h=VB.H+VB.pad;
-  Object.assign(vb.style,{width:w+'px',height:h+'px',left:(b.left+b.width/2-a.left-w/2).toFixed(1)+'px',top:(m.top-a.top-h+1).toFixed(1)+'px'});vbSvg.setAttribute('width',w);vbSvg.setAttribute('height',h);
+  Object.assign(vb.style,{width:w+'px',height:h+'px',left:(b.left+b.width/2-a.left-w/2).toFixed(2)+'px',top:(m.top-a.top-h).toFixed(2)+'px'});vbSvg.setAttribute('width',w);vbSvg.setAttribute('height',h);
   Object.assign(vtrack.style,{top:(VB.pad+22)+'px',height:(VB.H-22-20)+'px'})}
 function vbDraw(e){const {W,H,r,pad}=VB,h=H+pad,hc=Math.max(0,H*e),rr=Math.min(r,hc*.5),tr=Math.max(.01,Math.min(W/2,hc-rr)),yt=h-hc,f=n=>n.toFixed(2);
   const open=`M${f(r-rr)} ${h}A${f(rr)} ${f(rr)} 0 0 0 ${r} ${f(h-rr)}L${r} ${f(yt+tr)}A${W/2} ${f(tr)} 0 0 1 ${r+W} ${f(yt+tr)}L${r+W} ${f(h-rr)}A${f(rr)} ${f(rr)} 0 0 0 ${f(r+W+rr)} ${h}`;
   vb.style.clipPath=hc<.5?"path('M0 0Z')":`path('${open}Z')`;vbPath.setAttribute('d',hc<.5?'':open);
+  {const m=mini.getBoundingClientRect(),b=vb.getBoundingClientRect(),c=b.left-m.left+r+W/2,half=hc<.5?0:W/2+rr-.5;mini.style.setProperty('--g1',(c-half).toFixed(2)+'px');mini.style.setProperty('--g2',(c+half).toFixed(2)+'px')}
   vbIn.style.opacity=Math.max(0,Math.min(1,(e-.5)/.4)).toFixed(3);vbIn.style.transform=`translateY(${(H*(1-Math.min(1,e))).toFixed(1)}px)`}
-function vbStep(t){const open=vbGoal>vbFrom,dur=open?460:280,p=Math.min(1,(t-vbT0)/dur);
-  const k=open?1+2.2*Math.pow(p-1,3)+1.2*Math.pow(p-1,2):p*p*p;/* auf: weich mit kleinem Nachfedern, zu: zügig */
+function vbStep(t){const open=vbGoal>vbFrom,dur=open?620:440,p=Math.min(1,(t-vbT0)/dur);
+  const k=open?1-Math.pow(1-p,4):(p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2);/* auf: ruhig auslaufen, ohne Nachfedern; zu: weich */
   vbE=vbFrom+(vbGoal-vbFrom)*k;vbDraw(vbE);
   if(p<1)vbRaf=requestAnimationFrame(vbStep);else{vbRaf=null;vbE=vbGoal;vbDraw(vbE);if(!vbGoal)vb.classList.remove('on')}}
 function vbSet(g){clearTimeout(vbHideT);if(g===vbGoal)return;if(g){vbPlace();vb.classList.add('on')}vbFrom=vbE;vbGoal=g;vbT0=performance.now();if(!vbRaf)vbRaf=requestAnimationFrame(vbStep)}
@@ -1294,7 +1300,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-07 · 22';
+const VERSION='2026-12-07 · 23';
 $('pver').textContent='Clean Spotify · Version '+VERSION.split('·').pop().trim();
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
