@@ -697,9 +697,12 @@ async function soloRadio2(tr){solodbg('Songende erkannt, suche passende Songs �
   const add=(items,max)=>{let n=0;for(const t of items||[]){if(!t||!t.uri||seen.has(t.uri))continue;const k=t.name.toLowerCase().replace(/\s*[-(].*$/,'');if(names.has(k))continue;seen.add(t.uri);names.add(k);found.push(trackOf(t));if(++n>=max)break}};
   const q=async(query,off)=>{try{const r=await api('/search',{query:{q:query,type:'track',limit:10,offset:off||0}});return (r.tracks&&r.tracks.items)||[]}catch(e){return []}};
   let genres=[];try{const full=await api('/artists/'+arts[0].id);genres=(full&&full.genres)||[]}catch(e){}
-  const jobs=[q(`artist:"${arts[0].name}"`,0),q(`artist:"${arts[0].name}"`,10),...arts.slice(1).map(a=>q(`artist:"${a.name}"`,0)),...genres.slice(0,3).flatMap(g=>[q(`genre:"${g}"`,0),q(`genre:"${g}"`,10)])];
+  /* Spotify sucht unscharf („Blur“ findet auch „Blurrer“): nur Songs behalten, an denen der Künstler wirklich beteiligt ist (per ID) */
+  const by=(id,items)=>(items||[]).filter(t=>(t.artists||[]).some(x=>x.id===id));
+  const jobs=[...[0,10,20].map(o=>q(`artist:"${arts[0].name}"`,o).then(r=>by(arts[0].id,r))),...arts.slice(1).map(a=>q(`artist:"${a.name}"`,0).then(r=>by(a.id,r))),...genres.slice(0,3).flatMap(g=>[q(`genre:"${g}"`,0),q(`genre:"${g}"`,10)])];
   const res=await Promise.all(jobs);
-  res.forEach((items,k)=>add(items,k<2?6:8));
+  res.forEach((items,k)=>add(items,k<3?4:8));
+  solodbg(`Genres: ${genres.length?genres.slice(0,3).join(', '):'keine'} · ${found.length} Songs`);
   if(!playing||!soloSame(playing,{uri:tr.uri,tr})||(!playing.paused&&!SOLO_SKIP)){solodbg('abgebrochen, es läuft schon etwas anderes');return}SOLO_SKIP=false;
   const mix=smartShuffle(found).slice(0,40);if(!mix.length){toast('Keine passenden Songs gefunden');return}
   MIX={it:null,src:'radio:'+tr.uri,set:new Set(mix.map(t=>t.uri)),shuffled:false};
@@ -1301,7 +1304,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-08 · 27';
+const VERSION='2026-12-08 · 28';
 $('pver').textContent='Clean Spotify · Version '+VERSION.split('·').pop().trim();
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
