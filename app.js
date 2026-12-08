@@ -664,7 +664,7 @@ async function play(it,i,opts={}){
   if(opts.shuffle&&it.type!=='artist'&&await playMix(it))return;
   if(!opts.keepMix)MIX=null;
   const tr=it.tracks&&it.tracks[i];let body;
-  if(it.type==='song'){const s=it.song;body=s.episode&&s.albumUri?{context_uri:s.albumUri,offset:{uri:s.uri}}:{uris:[s.uri]};if(!s.episode){SOLO={uri:s.uri,tr:s,t0:Date.now()};setTimeout(()=>solodbg('einzelner Song, danach kommen passende'),1500)}}
+  if(it.type==='song'){const s=it.song;body=s.episode&&s.albumUri?{context_uri:s.albumUri,offset:{uri:s.uri}}:{uris:[s.uri]};if(!s.episode){SOLO={uri:s.uri,tr:s,t0:Date.now()};setTimeout(()=>{if(SOLO&&SOLO.uri===s.uri)radioTracks(s).catch(()=>{})},4000);setTimeout(()=>solodbg('einzelner Song, danach kommen passende'),1500)}}
   else if(it.type==='artist')body={context_uri:it.uri};
   else if(it.type==='stats'||it.type==='forgot'){const us=it.tracks.filter(x=>!x.local).map(x=>x.uri);body={uris:us,offset:{position:Math.max(0,us.indexOf(tr&&tr.uri))}};MIX={it,src:it.uri,set:new Set(us),shuffled:false}}
   else{body={context_uri:ctxFor(it)};if(!opts.shuffle){if(tr&&!tr.local)body.offset={uri:tr.uri};else if(i>0)body.offset={position:i}}}
@@ -690,19 +690,53 @@ function soloEnded(force){const s=SOLO;if(!s||s.done||!soloSame(playing,s))retur
 /* vorübergehend: kurze Hinweise, damit wir sehen, wie weit das Weiterspielen kommt */
 const solodbg=m=>{console.log('[Radio]',m);toast('Radio: '+m)};
 async function soloRadio(tr){try{await soloRadio2(tr)}catch(e){solodbg('Fehler '+(e&&e.message||e))}}
-async function soloRadio2(tr){solodbg('Songende erkannt, suche passende Songs …');
+/* Radio-Songs: zuerst Last.fm („Leute, die das hören, hören auch …“), sonst Notlösung über Künstler und Genre.
+   Wird schon beim Start des Songs im Hintergrund geholt, damit es am Ende sofort weitergeht. */
+const LASTFM_KEY='';/* öffentlicher Last.fm-API-Schlüssel (kein Secret nötig) */
+const RADIO=new Map();
+function radioTracks(tr){if(!RADIO.has(tr.uri)){const p=radioBuild(tr).catch(e=>{RADIO.delete(tr.uri);throw e});RADIO.set(tr.uri,p)}return RADIO.get(tr.uri)}
+const norm=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s*[-(\[].*$/,'').replace(/[^a-z0-9]+/g,' ').trim();
+async function radioBuild(tr){
   if(!(tr.artists||[]).some(a=>a.id)&&tr.id){try{const t=await api('/tracks/'+tr.id);tr.artists=(t.artists||[]).map(x=>({id:x.id,name:x.name}))}catch(e){}}/* ältere Verlaufseinträge ohne Künstler: nachladen */
-  const arts=(tr.artists||[]).filter(a=>a.id).slice(0,3);if(!arts.length){solodbg('kein Künstler am Song');return}
-  const found=[],seen=new Set([tr.uri]),names=new Set([String(tr.t).toLowerCase()]);
+  const arts=(tr.artists||[]).filter(a=>a.id);if(!arts.length)throw new Error('kein Künstler am Song');
+  let out=[],how='';
+  if(LASTFM_KEY){try{out=await radioLastfm(tr,arts[0]);how='Last.fm'}catch(e){console.warn('[Radio] Last.fm',e)}}
+  if(out.length<8){const more=await radioFallback(tr,arts),seen=new Set(out.map(t=>t.uri));out=out.concat(more.filter(t=>!seen.has(t.uri)));how=how?how+' + Notlösung':'Notlösung'}
+  return {tracks:out,how}}
+async function lfm(params){const u=new URL('https://ws.audioscrobbler.com/2.0/');Object.entries({...params,api_key:LASTFM_KEY,format:'json',autocorrect:1}).forEach(([k,v])=>u.searchParams.set(k,v));
+  const r=await fetch(u);const j=await r.json();if(j.error)throw new Error('Last.fm: '+j.message);return j}
+async function radioLastfm(tr,a0){
+  const title=String(tr.t).replace(/\s*[-(\[].*$/,'').trim();
+  let cand=[];
+  try{const j=await lfm({method:'track.getsimilar',artist:a0.name,track:title,limit:60});cand=((j.similartracks&&j.similartracks.track)||[]).map(x=>({t:x.name,a:x.artist&&x.artist.name}))}catch(e){}
+  if(cand.length<15){/* zu wenig Daten zum Song: ähnliche Künstler nehmen, von jedem bekannte Songs */
+    try{const j=await lfm({method:'artist.getsimilar',artist:a0.name,limit:20});const sim=((j.similarartists&&j.similarartists.artist)||[]).map(x=>x.name);
+      const tops=await Promise.all(sim.slice(0,12).map(n=>lfm({method:'artist.gettoptracks',artist:n,limit:4}).then(j=>((j.toptracks&&j.toptracks.track)||[]).map(x=>({t:x.name,a:n}))).catch(()=>[])));
+      tops.forEach((l,i)=>l.slice(0,2+(i%2)).forEach(c=>cand.push(c)))}catch(e){}}
+  /* gleicher Künstler höchstens 3-mal, damit es kein „nur Blur“-Radio wird */
+  const per=new Map(),me=norm(a0.name);cand=cand.filter(c=>{const k=norm(c.a);const n=(per.get(k)||0)+1;per.set(k,n);return c.t&&c.a&&n<=(k===me?3:2)}).slice(0,45);
+  /* bei Spotify suchen, nur echte Treffer (Künstler muss passen) */
+  const found=[],seenU=new Set([tr.uri]),seenN=new Set([norm(tr.t)+'|'+me]);let k=0;
+  const worker=async()=>{while(k<cand.length){const c=cand[k++];
+    try{const r=await api('/search',{query:{q:`track:"${c.t}" artist:"${c.a}"`,type:'track',limit:3}});
+      const hit=((r.tracks&&r.tracks.items)||[]).find(t=>t&&(t.artists||[]).some(x=>norm(x.name)===norm(c.a)));
+      if(hit&&!hit.is_local){const key=norm(hit.name)+'|'+norm(c.a);if(!seenU.has(hit.uri)&&!seenN.has(key)){seenU.add(hit.uri);seenN.add(key);found.push(trackOf(hit))}}}catch(e){}}};
+  await Promise.all([0,1,2,3,4].map(worker));
+  return found}
+async function radioFallback(tr,arts0){
+  const arts=arts0.slice(0,3),found=[],seen=new Set([tr.uri]),names=new Set([String(tr.t).toLowerCase()]);
   const add=(items,max)=>{let n=0;for(const t of items||[]){if(!t||!t.uri||seen.has(t.uri))continue;const k=t.name.toLowerCase().replace(/\s*[-(].*$/,'');if(names.has(k))continue;seen.add(t.uri);names.add(k);found.push(trackOf(t));if(++n>=max)break}};
   const q=async(query,off)=>{try{const r=await api('/search',{query:{q:query,type:'track',limit:10,offset:off||0}});return (r.tracks&&r.tracks.items)||[]}catch(e){return []}};
   let genres=[];try{const full=await api('/artists/'+arts[0].id);genres=(full&&full.genres)||[]}catch(e){}
-  /* Spotify sucht unscharf („Blur“ findet auch „Blurrer“): nur Songs behalten, an denen der Künstler wirklich beteiligt ist (per ID) */
+  /* Spotify sucht unscharf („Blur“ findet auch „Blurrer“): nur Songs, an denen der Künstler wirklich beteiligt ist */
   const by=(id,items)=>(items||[]).filter(t=>(t.artists||[]).some(x=>x.id===id));
-  const jobs=[...[0,10,20].map(o=>q(`artist:"${arts[0].name}"`,o).then(r=>by(arts[0].id,r))),...arts.slice(1).map(a=>q(`artist:"${a.name}"`,0).then(r=>by(a.id,r))),...genres.slice(0,3).flatMap(g=>[q(`genre:"${g}"`,0),q(`genre:"${g}"`,10)])];
+  const jobs=[...[0,10].map(o=>q(`artist:"${arts[0].name}"`,o).then(r=>by(arts[0].id,r))),...arts.slice(1).map(a=>q(`artist:"${a.name}"`,0).then(r=>by(a.id,r))),...genres.slice(0,3).flatMap(g=>[q(`genre:"${g}"`,0),q(`genre:"${g}"`,10)])];
   const res=await Promise.all(jobs);
-  res.forEach((items,k)=>add(items,k<3?4:8));
-  solodbg(`Genres: ${genres.length?genres.slice(0,3).join(', '):'keine'} · ${found.length} Songs`);
+  res.forEach((items,k)=>add(items,k<2?4:8));
+  return found}
+async function soloRadio2(tr){solodbg('Songende erkannt, suche passende Songs …');
+  let r;try{r=await radioTracks(tr)}catch(e){solodbg(e.message);return}
+  const found=r.tracks;solodbg(r.how+' · '+found.length+' Songs');
   if(!playing||!soloSame(playing,{uri:tr.uri,tr})||(!playing.paused&&!SOLO_SKIP)){solodbg('abgebrochen, es läuft schon etwas anderes');return}SOLO_SKIP=false;
   const mix=smartShuffle(found).slice(0,40);if(!mix.length){toast('Keine passenden Songs gefunden');return}
   MIX={it:null,src:'radio:'+tr.uri,set:new Set(mix.map(t=>t.uri)),shuffled:false};
@@ -1304,7 +1338,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-08 · 28';
+const VERSION='2026-12-08 · 29';
 $('pver').textContent='Clean Spotify · Version '+VERSION.split('·').pop().trim();
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
