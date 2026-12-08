@@ -197,7 +197,7 @@ function loadImg(url){return new Promise((res,rej)=>{const i=new Image();i.cross
    ===================================================================== */
 let sleeveMix=0;
 let list=[],els=[],pos=0,target=0,openMix=0,state='browse',openIdx=-1,focusIdx=-1,busy=false;
-let tab='library',homeSub='all',query='';
+let tab='home',homeSub='all',query='';
 let list2=[],els2=[],pos2=0,target2=0,rMix=0,rGoal=0,focus2=-1,fly=null,fromSec=false,secFade=0,secFadeGoal=0,secParent=null;
 const flabel2=$('flabel2');
 let playing=null; // {uri,t,a,s,dur,el,paused,ctx,cover,coverL,albumName,albumUri,episode}
@@ -1301,7 +1301,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-08 · 26';
+const VERSION='2026-12-08 · 27';
 $('pver').textContent='Clean Spotify · Version '+VERSION.split('·').pop().trim();
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
