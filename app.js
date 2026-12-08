@@ -691,6 +691,7 @@ function soloEnded(force){const s=SOLO;if(!s||s.done||!soloSame(playing,s))retur
 const solodbg=m=>{console.log('[Radio]',m);toast('Radio: '+m)};
 async function soloRadio(tr){try{await soloRadio2(tr)}catch(e){solodbg('Fehler '+(e&&e.message||e))}}
 async function soloRadio2(tr){solodbg('Songende erkannt, suche passende Songs …');
+  if(!(tr.artists||[]).some(a=>a.id)&&tr.id){try{const t=await api('/tracks/'+tr.id);tr.artists=(t.artists||[]).map(x=>({id:x.id,name:x.name}))}catch(e){}}/* ältere Verlaufseinträge ohne Künstler: nachladen */
   const arts=(tr.artists||[]).filter(a=>a.id).slice(0,3);if(!arts.length){solodbg('kein Künstler am Song');return}
   const found=[],seen=new Set([tr.uri]),names=new Set([String(tr.t).toLowerCase()]);
   const add=(items,max)=>{let n=0;for(const t of items||[]){if(!t||!t.uri||seen.has(t.uri))continue;const k=t.name.toLowerCase().replace(/\s*[-(].*$/,'');if(names.has(k))continue;seen.add(t.uri);names.add(k);found.push(trackOf(t));if(++n>=max)break}};
@@ -1194,7 +1195,7 @@ $('fs').addEventListener('click',()=>{try{if(document.fullscreenElement)document
    Suche: leeres Feld = Suchverlauf, beim Tippen echte Ergebnisse
    ===================================================================== */
 const SONGS=new Map();let searchRes=[],qSeq=0,qTimer=null;
-function songItem(tr){const id='song:'+tr.uri;if(SONGS.has(id))return SONGS.get(id);
+function songItem(tr){const id='song:'+tr.uri;if(SONGS.has(id)){const o=SONGS.get(id);if(tr.artists&&tr.artists.length&&!(o.song.artists||[]).some(x=>x.id))o.song.artists=tr.artists;return o}
   const s={id,uri:tr.uri,type:'song',title:tr.t,artist:[tr.a,tr.albumName].filter(Boolean).join(' · '),kind:tr.episode?'Folge':'Song',cover:tr.cover,coverL:tr.coverL||tr.cover,tracks:[],song:tr};
   if(!s.cover)placeholder(s);SONGS.set(id,s);return s}
 function onQuery(){clearTimeout(qTimer);const q=query.trim();
@@ -1212,7 +1213,7 @@ function onQuery(){clearTimeout(qTimer);const q=query.trim();
     }catch(e){if(my===qSeq)fail(e)}finally{hideLoad()}},350)}
 let HIST=[];
 function histRec(it){const b={u:it.uri,ty:it.type,id:it.id,t:it.title,a:it.artist,k:it.kind,c:/^https?:/.test(it.cover||'')?it.cover:null,cl:/^https?:/.test(it.coverL||'')?it.coverL:null,r:!!it.round};
-  if(it.song){const s=it.song;b.s={t:s.t,a:s.a,s:s.s,uri:s.uri,id:s.id,cover:s.cover,coverL:s.coverL,albumName:s.albumName,albumUri:s.albumUri,episode:!!s.episode}}
+  if(it.song){const s=it.song;b.s={t:s.t,a:s.a,s:s.s,uri:s.uri,id:s.id,cover:s.cover,coverL:s.coverL,albumName:s.albumName,albumUri:s.albumUri,episode:!!s.episode,artists:s.artists}}
   if(it.type==='album')b.ar=it.artists;if(it.type==='playlist')b.own=!!it.own;return b}
 function histItem(b){if(b.s)return songItem(b.s);if(ITEMS.has(b.u))return ITEMS.get(b.u);
   const it={id:b.id,uri:b.u,type:b.ty,title:b.t,artist:b.a,kind:b.k,cover:b.c,coverL:b.cl||b.c,round:b.r,artists:b.ar,own:b.own,tracks:b.ty==='artist'?[]:null,items:null};
@@ -1300,7 +1301,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-08 · 25';
+const VERSION='2026-12-08 · 26';
 $('pver').textContent='Clean Spotify · Version '+VERSION.split('·').pop().trim();
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
