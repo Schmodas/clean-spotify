@@ -1083,7 +1083,7 @@ $('mvol').addEventListener('click',e=>{if(!narrowVol()){toggleMute();return}e.st
 $('vmute').addEventListener('click',e=>{e.stopPropagation();toggleMute()});
 /* Lautstärke-Beule: beim Drüberfahren wächst sie rund aus dem Player nach oben */
 const vb=$('vbulge'),vbPath=vb.querySelector('path'),vbSvg=vb.querySelector('svg'),vbIn=vb.querySelector('.vbin'),vtrack=$('vtrack');
-const VB={W:44,H:150,r:14,pad:14};let vbE=0,vbGoal=0,vbFrom=0,vbT0=0,vbRaf=null,vbHideT=null,vbDrag=false;
+const VB={W:44,H:110,r:14,pad:14};let vbE=0,vbGoal=0,vbFrom=0,vbT0=0,vbRaf=null,vbHideT=null,vbDrag=false;
 function vbPlace(){const m=mini.getBoundingClientRect(),b=$('mvol').getBoundingClientRect(),a=app.getBoundingClientRect();const w=VB.W+2*VB.r,h=VB.H+VB.pad;
   Object.assign(vb.style,{width:w+'px',height:h+'px',left:(b.left+b.width/2-a.left-w/2).toFixed(2)+'px',top:(m.top-a.top-h).toFixed(2)+'px'});vbSvg.setAttribute('width',w);vbSvg.setAttribute('height',h);
   Object.assign(vtrack.style,{top:(VB.pad+22)+'px',height:(VB.H-22-20)+'px'})}
@@ -1300,7 +1300,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-07 · 23';
+const VERSION='2026-12-08 · 24';
 $('pver').textContent='Clean Spotify · Version '+VERSION.split('·').pop().trim();
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
