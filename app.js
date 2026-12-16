@@ -1,3 +1,5 @@
+/* Desktop-App (Tauri) erkennen */
+if(window.__TAURI_INTERNALS__||window.__CS_DESKTOP)document.documentElement.classList.add('desktop');
 /* Clean Spotify – eigene Oberfläche für Spotify
    Rad links, Schallplatte, Tracklist. Daten und Wiedergabe über die Spotify Web API. */
 (function(){
@@ -1338,7 +1340,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-08 · 29';
+const VERSION='2026-12-16 · 30';
 $('pver').textContent='Clean Spotify · Version '+VERSION.split('·').pop().trim();
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}

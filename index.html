@@ -347,6 +347,7 @@ body{margin:0;font-size:14px}
 .nav,.avatar,.sub,.back,.cv,.tl,.flabel,.pmenu,.dpop,.more,.modal,.qpanel,.fsp,.login{app-region:no-drag;-webkit-app-region:no-drag}
 }
 @media (display-mode: standalone),(display-mode: window-controls-overlay){.fs{display:none!important}}
+.desktop .fs{display:none!important}/* Desktop-App (Tauri): eigenes Fenster, kein Vollbild-Knopf */
 
 .mdisc{cursor:pointer;transition:transform .25s}
 .mdisc:hover{transform:scale(1.08)}
@@ -590,6 +591,6 @@ input,textarea,[contenteditable="true"]{caret-color:auto}
   </div>
   <div class="glow"></div>
 </div>
-<script src="app.js?v=29"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>
