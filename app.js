@@ -1340,7 +1340,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-16 · 33';
+const VERSION='2026-12-16 · 34';
 $('pver').textContent='Clean Spotify · Version '+VERSION.split('·').pop().trim();
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
@@ -1576,14 +1576,13 @@ async function boot(){
 let booted=false;const b1=()=>{if(!booted){booted=true;boot()}};
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(b1);setTimeout(b1,1500);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
-})();
 
 /* =====================================================================
    Desktop-App: drehende Schallplatte als Taskleisten-Symbol
    (das Cover des laufenden Songs ist das Etikett; dreht nur, wenn Musik läuft)
    ===================================================================== */
-(function(){const T=window.__TAURI_INTERNALS__;const dt=m=>setTimeout(()=>toast('Desktop-Test: '+m),4000);
-  if(!T&&!window.__CS_DESKTOP)return;if(!T){dt('TAURI fehlt');return}if(!window.__CS_DESKTOP)dt('Startskript fehlt, läuft trotzdem');let okShown=false,errShown=false;
+(function(){const T=window.__TAURI_INTERNALS__;
+  if(!T)return;let errShown=false;
   const N=18,S=64;let key='',frames=null,building=null,k=0,lastSent=-1,failed=0;
   function setIcon(bytes){return T.invoke('plugin:window|set_icon',{label:'main',value:bytes})}
   async function build(cover){
@@ -1605,9 +1604,10 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
     return out}
   async function tick(){
     const p=playing,cover=p&&(p.cover||p.coverL)||'';
-    if(cover!==key&&!building){const want=cover;building=build(want).then(f=>{frames=f;key=want;lastSent=-1}).catch(e=>{if(!errShown){errShown=true;toast('Desktop-Test Bild: '+String(e&&e.message||e).slice(0,140))}}).finally(()=>{building=null})}
+    if(cover!==key&&!building){const want=cover;building=build(want).then(f=>{frames=f;key=want;lastSent=-1}).catch(e=>{if(!errShown){errShown=true;toast('Taskleisten-Symbol: '+String(e&&e.message||e).slice(0,140))}}).finally(()=>{building=null})}
     if(!frames)return;
     const spin=p&&!p.paused;if(spin)k=(k+1)%N;
     if(k===lastSent)return;lastSent=k;
-    try{await setIcon(frames[k]);failed=0;if(!okShown){okShown=true;toast('Desktop-Test: Symbol gesetzt')}}catch(e){if(++failed===3){console.warn('[Desktop] Symbol setzen klappt nicht',e);toast('Desktop-Test: '+String(e&&e.message||e).slice(0,160))}}}
-  setInterval(()=>{if(failed<3)tick()},110)})();
+    try{await setIcon(frames[k]);failed=0}catch(e){if(++failed===3){console.warn('[Desktop] Symbol setzen klappt nicht',e);toast('Taskleisten-Symbol: '+String(e&&e.message||e).slice(0,160))}}}
+  setInterval(()=>{if(failed<3)tick().catch(e=>{if(!errShown){errShown=true;toast('Taskleisten-Symbol: '+String(e&&e.message||e).slice(0,140))}})},110)})();
+})();
