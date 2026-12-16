@@ -14,28 +14,50 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
     steps:
+      - name: Schlüssel vorhanden?
+        if: env.TAURI_SIGNING_PRIVATE_KEY == ''
+        run: echo "::warning::Secret TAURI_SIGNING_PRIVATE_KEY fehlt – Bau übersprungen."
+
       - uses: actions/checkout@v4
+        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
+
+      - name: Versionsnummer automatisch hochzählen
+        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
+        shell: pwsh
+        run: |
+          $p = "desktop/src-tauri/tauri.conf.json"
+          $c = Get-Content $p -Raw | ConvertFrom-Json
+          $c.version = "0.3.${{ github.run_number }}"
+          $c | ConvertTo-Json -Depth 20 | Set-Content $p -Encoding utf8
 
       - uses: dtolnay/rust-toolchain@stable
+        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
 
       - uses: Swatinem/rust-cache@v2
+        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
         with:
           workspaces: desktop/src-tauri -> target
 
       - uses: actions/setup-node@v4
+        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
         with:
           node-version: 22
 
-      - name: App bauen
-        working-directory: desktop
-        run: npx --yes @tauri-apps/cli@2 build
-
-      - name: Als Download veröffentlichen
-        uses: softprops/action-gh-release@v2
+      - name: Bauen und als Update veröffentlichen
+        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tag_name: desktop-${{ github.run_number }}
-          name: Clean Spotify Desktop ${{ github.run_number }}
-          body: Installer für Windows. Herunterladen, öffnen, fertig.
-          make_latest: true
-          files: desktop/src-tauri/target/release/bundle/nsis/*.exe
+          projectPath: desktop
+          tauriScript: npx --yes @tauri-apps/cli@2
+          tagName: desktop-v__VERSION__
+          releaseName: Clean Spotify Desktop __VERSION__
+          releaseBody: Installer für Windows. Neue Versionen installiert die App beim Start selbst.
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
