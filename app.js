@@ -1340,7 +1340,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-16 · 36';
+const VERSION='2026-12-16 · 37';
 $('pver').textContent='Clean Spotify · Version '+VERSION.split('·').pop().trim();
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
@@ -1582,16 +1582,12 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
    (das Cover des laufenden Songs ist das Etikett; dreht nur, wenn Musik läuft)
    ===================================================================== */
 (function(){const T=window.__TAURI_INTERNALS__;
-  /* vorübergehend: Diagnose, ob die Verbindung zur Desktop-App steht */
-  if(window.__CS_DESKTOP&&T)setTimeout(async()=>{const to=()=>new Promise(res=>setTimeout(()=>res('keine Antwort'),4000));
-    let r='Song: '+(playing?'ja':'nein')+' · Bilder: '+(frames?frames.length:(building?'in Arbeit':'keine'));
-    const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');g.fillStyle='#e33';g.fillRect(0,0,32,32);
-    const bytes=Array.from(new Uint8Array(await (await new Promise(x=>c.toBlob(x,'image/png'))).arrayBuffer()));
-    r+=' · Test-Symbol: '+await Promise.race([setIcon(bytes).then(()=>'ok',e=>'Fehler: '+String(e&&e.message||e).slice(0,120)),to()]);
-    toast(r)},8000);
   if(!T)return;let errShown=false;
   const N=18,S=64;let key='',frames=null,building=null,k=0,lastSent=-1,failed=0;
-  function setIcon(bytes){return T.invoke('plugin:window|set_icon',{label:'main',value:bytes})}
+  /* eigener Befehl der Desktop-App (setzt großes + kleines Symbol direkt über Windows); ältere App-Versionen: Tauri-Standard */
+  let direct=true;
+  async function setIcon(f){if(direct){try{return await T.invoke('set_disc_icon',{bgra:f.bgra,size:S})}catch(e){if(!/not found|not allowed|unknown/i.test(String(e&&e.message||e)))throw e;direct=false}}
+    return T.invoke('plugin:window|set_icon',{label:'main',value:f.png})}
   async function build(cover){
     let img=null;if(cover){try{img=await loadImg(cover)}catch(e){img=null}}
     const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d'),m=S/2,R=S/2-1,out=[];
@@ -1607,7 +1603,8 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
       /* Glanz steht still, die Platte dreht darunter: so sieht man die Drehung auch klein */
       const sh=g.createLinearGradient(0,0,S,S);sh.addColorStop(0,'rgba(255,255,255,0)');sh.addColorStop(.45,'rgba(255,255,255,.10)');sh.addColorStop(.55,'rgba(255,255,255,0)');
       g.save();g.beginPath();g.arc(m,m,R,0,7);g.clip();g.fillStyle=sh;g.fillRect(0,0,S,S);g.restore();
-      const b=await new Promise(r=>c.toBlob(r,'image/png'));out.push(Array.from(new Uint8Array(await b.arrayBuffer())))}
+      const px=g.getImageData(0,0,S,S).data,bgra=new Array(px.length);for(let q=0;q<px.length;q+=4){bgra[q]=px[q+2];bgra[q+1]=px[q+1];bgra[q+2]=px[q];bgra[q+3]=px[q+3]}
+      const b=await new Promise(r=>c.toBlob(r,'image/png'));out.push({bgra,png:Array.from(new Uint8Array(await b.arrayBuffer()))})}
     return out}
   async function tick(){
     const p=playing,cover=p&&(p.cover||p.coverL)||'';

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-disc-icon"
+description = "Enables the set_disc_icon command without any pre-configured scope."
+commands.allow = ["set_disc_icon"]
+
+[[permission]]
+identifier = "deny-set-disc-icon"
+description = "Denies the set_disc_icon command without any pre-configured scope."
+commands.deny = ["set_disc_icon"]
