@@ -1340,7 +1340,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-16 · 34';
+const VERSION='2026-12-16 · 35';
 $('pver').textContent='Clean Spotify · Version '+VERSION.split('·').pop().trim();
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
@@ -1352,7 +1352,7 @@ $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.targ
       if(ad)await api('/me/player',{method:'PUT',body:{device_ids:[ad.id],play:true}});else toast('Die Spotify-App ist nicht offen. Es läuft weiter im Browser.')}
     pollSoon(900)}catch(err){fail(err)}});
 document.addEventListener('click',e=>{if(!e.target.closest('.pmenu,.dpop,.more,#avatar,#mdev,[data-a="more"],#pedit'))closePops()});
-let toastT;function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2600)}
+let toastT;function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),t.length>60?7000:2600)}
 
 /* =====================================================================
    Playlists anlegen und bearbeiten
@@ -1582,6 +1582,11 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
    (das Cover des laufenden Songs ist das Etikett; dreht nur, wenn Musik läuft)
    ===================================================================== */
 (function(){const T=window.__TAURI_INTERNALS__;
+  /* vorübergehend: Diagnose, ob die Verbindung zur Desktop-App steht */
+  if(window.__CS_DESKTOP)setTimeout(async()=>{let r='Verbindung: '+(T?'ja':'NEIN');
+    if(T){const to=new Promise(res=>setTimeout(()=>res('keine Antwort'),3000));
+      r+=' · Fenster: '+await Promise.race([T.invoke('plugin:window|title',{label:'main'}).then(x=>'ok ('+x+')',e=>'Fehler: '+String(e&&e.message||e).slice(0,120)),to])}
+    toast(r)},6000);
   if(!T)return;let errShown=false;
   const N=18,S=64;let key='',frames=null,building=null,k=0,lastSent=-1,failed=0;
   function setIcon(bytes){return T.invoke('plugin:window|set_icon',{label:'main',value:bytes})}
