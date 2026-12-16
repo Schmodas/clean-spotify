@@ -1340,7 +1340,7 @@ avatar.addEventListener('click',e=>{e.stopPropagation();if(!pmenu.hidden){pmenu.
 let MEIT=null;
 pmenu.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;pmenu.hidden=true;
   if(b.dataset.m==='profile'){if(MEIT)openEntity(MEIT)}else if(b.dataset.m==='settings')openSettings();else logout()});
-const VERSION='2026-12-16 · 30';
+const VERSION='2026-12-16 · 31';
 $('pver').textContent='Clean Spotify · Version '+VERSION.split('·').pop().trim();
 function openSettings(){const m=$('settings');m.hidden=false;$('ver').textContent='Version '+VERSION;m.querySelectorAll('.way').forEach(w=>w.classList.toggle('on',w.dataset.way===playWay))}
 $('settings').addEventListener('click',async e=>{const m=$('settings');if(e.target===m||e.target.closest('[data-close]')){m.hidden=true;return}
@@ -1577,3 +1577,36 @@ let booted=false;const b1=()=>{if(!booted){booted=true;boot()}};
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(b1);setTimeout(b1,1500);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
+
+/* =====================================================================
+   Desktop-App: drehende Schallplatte als Taskleisten-Symbol
+   (das Cover des laufenden Songs ist das Etikett; dreht nur, wenn Musik läuft)
+   ===================================================================== */
+(function(){const T=window.__TAURI_INTERNALS__;if(!T||!window.__CS_DESKTOP)return;
+  const N=18,S=64;let key='',frames=null,building=null,k=0,lastSent=-1,failed=0;
+  function setIcon(bytes){return T.invoke('plugin:window|set_icon',{label:'main',value:bytes})}
+  async function build(cover){
+    let img=null;if(cover){try{img=await loadImg(cover)}catch(e){img=null}}
+    const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d'),m=S/2,R=S/2-1,out=[];
+    for(let i=0;i<N;i++){g.clearRect(0,0,S,S);
+      g.save();g.translate(m,m);g.rotate(i/N*Math.PI*2);
+      g.beginPath();g.arc(0,0,R,0,7);g.fillStyle='#141318';g.fill();
+      g.strokeStyle='rgba(255,255,255,.07)';g.lineWidth=1;for(let r=R*.5;r<R-2;r+=3){g.beginPath();g.arc(0,0,r,0,7);g.stroke()}
+      const L=R*.46;g.save();g.beginPath();g.arc(0,0,L,0,7);g.clip();
+      if(img)g.drawImage(img,-L,-L,L*2,L*2);else{g.fillStyle='#c9b8d8';g.fillRect(-L,-L,L*2,L*2);g.fillStyle='#8f7aa6';g.fillRect(-L,-L,L*2,L*.7)}
+      g.restore();
+      g.beginPath();g.arc(0,0,S*.045,0,7);g.fillStyle='#0c0b11';g.fill();
+      g.restore();
+      /* Glanz steht still, die Platte dreht darunter: so sieht man die Drehung auch klein */
+      const sh=g.createLinearGradient(0,0,S,S);sh.addColorStop(0,'rgba(255,255,255,0)');sh.addColorStop(.45,'rgba(255,255,255,.10)');sh.addColorStop(.55,'rgba(255,255,255,0)');
+      g.save();g.beginPath();g.arc(m,m,R,0,7);g.clip();g.fillStyle=sh;g.fillRect(0,0,S,S);g.restore();
+      const b=await new Promise(r=>c.toBlob(r,'image/png'));out.push(Array.from(new Uint8Array(await b.arrayBuffer())))}
+    return out}
+  async function tick(){
+    const p=playing,cover=p&&(p.cover||p.coverL)||'';
+    if(cover!==key&&!building){const want=cover;building=build(want).then(f=>{frames=f;key=want;lastSent=-1}).catch(()=>{}).finally(()=>{building=null})}
+    if(!frames)return;
+    const spin=p&&!p.paused;if(spin)k=(k+1)%N;
+    if(k===lastSent)return;lastSent=k;
+    try{await setIcon(frames[k]);failed=0}catch(e){if(++failed===3)console.warn('[Desktop] Symbol setzen klappt nicht',e)}}
+  setInterval(()=>{if(failed<3)tick()},110)})();

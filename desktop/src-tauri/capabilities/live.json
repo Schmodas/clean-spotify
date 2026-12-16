@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "live-seite",
+  "description": "Die Live-Seite darf das Taskleisten-Symbol ändern (drehende Platte).",
+  "windows": ["main"],
+  "remote": { "urls": ["https://schmodas.github.io/*"] },
+  "permissions": ["core:window:allow-set-icon"]
+}
