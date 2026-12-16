@@ -1,0 +1,41 @@
+name: Desktop-App bauen
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/desktop.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: App bauen
+        working-directory: desktop
+        run: npx --yes @tauri-apps/cli@2 build
+
+      - name: Als Download veröffentlichen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-${{ github.run_number }}
+          name: Clean Spotify Desktop ${{ github.run_number }}
+          body: Installer für Windows. Herunterladen, öffnen, fertig.
+          make_latest: true
+          files: desktop/src-tauri/target/release/bundle/nsis/*.exe
