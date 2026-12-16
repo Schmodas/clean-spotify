@@ -42,16 +42,39 @@ fn set_disc_icon(window: tauri::WebviewWindow, bgra: Vec<u8>, size: u32) -> Resu
     Ok(())
 }
 
+#[cfg(windows)]
+fn set_aumid(hwnd: *mut core::ffi::c_void) -> windows::core::Result<()> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+    use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
+    use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
+    unsafe {
+        let store: IPropertyStore = SHGetPropertyStoreForWindow(HWND(hwnd))?;
+        let pv = PROPVARIANT::from("io.github.schmodas.cleanspotify.fenster");
+        store.SetValue(&PKEY_AppUserModel_ID, &pv)?;
+        store.Commit()?;
+    }
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![set_disc_icon])
         .setup(|app| {
             let conf = app.config().app.windows[0].clone();
-            WebviewWindowBuilder::from_config(app.handle(), &conf)?
+            let win = WebviewWindowBuilder::from_config(app.handle(), &conf)?
                 // sagt der Seite, dass sie in der Desktop-App läuft
                 .initialization_script("window.__CS_DESKTOP = true;")
                 .build()?;
+            // Eigene Fenster-ID für die Taskleiste: sonst zeigt Windows 11 dort das Symbol
+            // der Startmenü-Verknüpfung statt der drehenden Platte.
+            #[cfg(windows)]
+            if let Ok(h) = win.hwnd() {
+                let _ = set_aumid(h.0 as _);
+            }
+            #[cfg(not(windows))]
+            let _ = win;
 
             // beim Start leise nach einer neuen Version schauen und sie gleich installieren
             let handle = app.handle().clone();
