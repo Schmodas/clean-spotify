@@ -19,45 +19,73 @@ jobs:
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
     steps:
       - name: Schlüssel vorhanden?
-        if: env.TAURI_SIGNING_PRIVATE_KEY == ''
-        run: echo "::warning::Secret TAURI_SIGNING_PRIVATE_KEY fehlt – Bau übersprungen."
-
-      - uses: actions/checkout@v4
-        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
-
-      - name: Versionsnummer automatisch hochzählen
-        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
         shell: pwsh
         run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { echo "::error::Secret TAURI_SIGNING_PRIVATE_KEY fehlt"; exit 1 }
+          $k = $env:TAURI_SIGNING_PRIVATE_KEY
+          echo "::notice::Schlüssel: $($k.Length) Zeichen, beginnt mit $($k.Substring(0,6)), Leerzeichen/Umbrüche: $(([regex]::Matches($k,'\s')).Count)"
+
+      - uses: actions/checkout@v4
+
+      - name: Versionsnummer automatisch hochzählen
+        id: ver
+        shell: pwsh
+        run: |
+          $v = "0.3.${{ github.run_number }}"
           $p = "desktop/src-tauri/tauri.conf.json"
-          $c = Get-Content $p -Raw | ConvertFrom-Json
-          $c.version = "0.3.${{ github.run_number }}"
-          $c | ConvertTo-Json -Depth 20 | Set-Content $p -Encoding utf8
+          (Get-Content $p -Raw) -replace '"version":\s*"[^"]*"', ('"version": "' + $v + '"') | Set-Content $p -Encoding utf8NoBOM
+          echo "v=$v" >> $env:GITHUB_OUTPUT
 
       - uses: dtolnay/rust-toolchain@stable
-        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
 
       - uses: Swatinem/rust-cache@v2
-        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
         with:
           workspaces: desktop/src-tauri -> target
 
       - uses: actions/setup-node@v4
-        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
         with:
           node-version: 22
 
-      - name: Bauen und als Update veröffentlichen
-        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: App bauen
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $env:TAURI_SIGNING_PRIVATE_KEY = $env:TAURI_SIGNING_PRIVATE_KEY.Trim()
+          npx --yes @tauri-apps/cli@2 build 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content build.log -Tail 25 | Where-Object { $_ -notmatch 'Compiling' } | ForEach-Object { echo "::error::$_" }
+            exit 1
+          }
+
+      - name: Update-Datei (latest.json) schreiben
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.v }}"
+          $exe = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          $sig = (Get-Content "$($exe.FullName).sig" -Raw).Trim()
+          $name = "Clean.Spotify_${v}_x64-setup.exe"
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item $exe.FullName "out/$name"
+          $json = @{
+            version = $v
+            notes = "Neue Version"
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{
+              "windows-x86_64" = @{
+                signature = $sig
+                url = "https://github.com/${{ github.repository }}/releases/download/desktop-v$v/$name"
+              }
+            }
+          } | ConvertTo-Json -Depth 5
+          Set-Content out/latest.json $json -Encoding utf8NoBOM
+
+      - name: Als Download und Update veröffentlichen
+        uses: softprops/action-gh-release@v2
         with:
-          projectPath: desktop
-          tauriScript: npx --yes @tauri-apps/cli@2
-          tagName: desktop-v__VERSION__
-          releaseName: Clean Spotify Desktop __VERSION__
-          releaseBody: Installer für Windows. Neue Versionen installiert die App beim Start selbst.
-          releaseDraft: false
-          prerelease: false
-          includeUpdaterJson: true
+          tag_name: desktop-v${{ steps.ver.outputs.v }}
+          name: Clean Spotify Desktop ${{ steps.ver.outputs.v }}
+          body: Installer für Windows. Neue Versionen installiert die App beim Start selbst.
+          make_latest: true
+          files: |
+            out/*.exe
+            out/latest.json
